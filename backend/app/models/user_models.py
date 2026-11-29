@@ -34,7 +34,7 @@ class UserProfile(BaseModel):
     last_login: Optional[str] = Field(default=None, description="Last login timestamp")
 
 
-from app.services.auth.phone import normalize_phone_number
+from app.core.phone import normalize_phone_number
 
 
 class RegisterRequest(BaseModel):

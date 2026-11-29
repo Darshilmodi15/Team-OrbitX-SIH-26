@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.brand import APP_NAME, DEMO_ADMIN_EMAIL, DEMO_FISHERMAN_EMAIL, DEMO_OFFICER_EMAIL
 from app.models.user_models import RegisterRequest, UserProfile, UserRole
-from app.services.auth.phone import normalize_phone_number, phone_lookup_variants
+from app.core.phone import normalize_phone_number, phone_lookup_variants
 
 logger = logging.getLogger(__name__)
 

@@ -51,7 +51,7 @@ class UserRepository:
     def get_by_phone(db: Session, phone: str) -> Optional[User]:
         if not phone:
             return None
-        from app.services.auth.phone import phone_lookup_variants
+        from app.core.phone import phone_lookup_variants
 
         variants = phone_lookup_variants(phone)
         if not variants:
@@ -61,7 +61,7 @@ class UserRepository:
     @staticmethod
     def get_by_identifier(db: Session, identifier: str) -> Optional[User]:
         """Looks up user by email, normalized/raw mobile number, or UUID."""
-        from app.services.auth.phone import phone_lookup_variants
+        from app.core.phone import phone_lookup_variants
 
         ident = identifier.strip()
         phone_variants = phone_lookup_variants(ident) if "@" not in ident else [ident]
