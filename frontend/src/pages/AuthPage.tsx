@@ -371,7 +371,9 @@ export default function AuthPage() {
     try {
       await confirmPasswordReset(form.resetToken.trim(), form.password);
       setMode("signin");
+      setSignInMethod("email");
       setResetStep("request");
+      setFieldErrors({});
       setForm((f) => ({ ...f, resetToken: "", password: "" }));
       setResetStatus("Password updated. Please sign in with your new password.");
     } catch (err: unknown) {
