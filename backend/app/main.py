@@ -110,18 +110,20 @@ async def lifespan(app: FastAPI):
 
     def _background_init_and_seed():
         try:
-            # Run alembic migrations first to ensure all schema changes are applied
-            try:
-                from alembic.config import Config
-                from alembic import command
-                alembic_cfg = Config(os.path.join(os.path.dirname(os.path.dirname(__file__)), "alembic.ini"))
-                command.upgrade(alembic_cfg, "head")
-                logger.info("Alembic migrations applied successfully.")
-            except Exception as mig_err:
-                logger.warning(f"Alembic migration note (falling back to create_all): {mig_err}")
-            # Fallback: create any tables that may still be missing
-            from app.db.session import init_db
-            init_db()
+            # Run alembic migrations unless build step already ran them (SKIP_RUNTIME_MIGRATIONS=true)
+            skip_mig = os.getenv("SKIP_RUNTIME_MIGRATIONS", "false").strip().lower() in {"1", "true", "yes"}
+            if not skip_mig:
+                try:
+                    from alembic.config import Config
+                    from alembic import command
+                    alembic_cfg = Config(os.path.join(os.path.dirname(os.path.dirname(__file__)), "alembic.ini"))
+                    command.upgrade(alembic_cfg, "head")
+                    logger.info("Alembic migrations applied successfully.")
+                except Exception as mig_err:
+                    logger.warning(f"Alembic migration note (falling back to create_all): {mig_err}")
+                # Fallback: create any tables that may still be missing
+                from app.db.session import init_db
+                init_db()
             from seed.seed_database import seed_database
             seed_database(skip_init=True)
             logger.info("Database schema verification and seeding completed successfully.")

@@ -63,8 +63,8 @@ class FixedWindowRateLimiter:
                 client = redis.Redis.from_url(
                     target_url,
                     decode_responses=True,
-                    socket_timeout=1.5,
-                    socket_connect_timeout=1.5,
+                    socket_timeout=0.5,
+                    socket_connect_timeout=0.5,
                 )
                 client.ping()
                 self._redis_client = client

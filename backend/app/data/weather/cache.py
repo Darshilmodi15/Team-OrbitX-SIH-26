@@ -79,8 +79,8 @@ class MarineWeatherCache:
                 self._redis_client = redis.Redis.from_url(
                     target_redis_url,
                     decode_responses=True,
-                    socket_timeout=2.0,
-                    socket_connect_timeout=2.0,
+                    socket_timeout=0.5,
+                    socket_connect_timeout=0.5,
                 )
                 self._redis_client.ping()
                 logger.info("Connected to Redis shared marine cache.")

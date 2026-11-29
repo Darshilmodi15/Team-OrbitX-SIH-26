@@ -66,6 +66,30 @@ function formatApiDetail(detail: unknown, fallback: string): string {
 }
 
 export const API_BASE_URL = getApiBaseUrl();
+
+let lastWarmupAt = 0;
+const WARMUP_THROTTLE_MS = 60_000;
+
+/** Fire-and-forget health ping to wake sleeping Render instances before the user submits login/register. */
+export function warmUpBackend(force = false): void {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  const now = Date.now();
+  if (!force && now - lastWarmupAt < WARMUP_THROTTLE_MS) return;
+  lastWarmupAt = now;
+  try {
+    void fetch(`${API_BASE_URL}/health`, {
+      method: "GET",
+      mode: "cors",
+      cache: "no-store",
+      signal: typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(35_000) : undefined,
+    }).catch(() => {
+      // Allow immediate retry next time if wake-up failed.
+      lastWarmupAt = 0;
+    });
+  } catch {
+    lastWarmupAt = 0;
+  }
+}
 let authFailureHandler: ((failedToken?: string) => void) | null = null;
 export function setAuthFailureHandler(handler: ((failedToken?: string) => void) | null) { authFailureHandler = handler; }
 

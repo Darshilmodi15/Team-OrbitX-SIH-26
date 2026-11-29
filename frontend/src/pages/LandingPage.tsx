@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -15,10 +16,14 @@ import { useI18n } from "@/lib/orca/i18n";
 import { landingCopy } from "@/lib/orca/ui-copy";
 import { SEO } from "@/components/SEO";
 import { openCookieSettings } from "@/lib/orca/cookies";
+import { warmUpBackend } from "@/services/api";
 import "@/components/orca/public-pages.css";
 export default function LandingPage() {
   const { lang, t } = useI18n();
   const navigate = useNavigate();
+  useEffect(() => {
+    warmUpBackend();
+  }, []);
   const appName = getLocalizedAppName(lang);
   const copy = landingCopy[lang] ?? landingCopy.en;
   return (

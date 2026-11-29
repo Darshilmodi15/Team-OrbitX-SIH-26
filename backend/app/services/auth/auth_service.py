@@ -40,19 +40,27 @@ if not JWT_SECRET:
 import bcrypt
 
 
+def _bcrypt_rounds() -> int:
+    try:
+        return max(10, min(14, int(os.getenv("BCRYPT_ROUNDS", "10"))))
+    except ValueError:
+        return 10
+
+
 def hash_password(password: str, salt: Optional[str] = None) -> Tuple[str, str]:
     """
-    Hashes password using Bcrypt with 12 adaptive work factor rounds.
+    Hashes password using Bcrypt with configurable adaptive work factor (default 10 rounds).
     Returns (bcrypt_hash_str, salt_str).
     """
     pwd_bytes = password.encode("utf-8")
+    rounds = _bcrypt_rounds()
     if salt:
         try:
             salt_bytes = salt.encode("utf-8")
         except Exception:
-            salt_bytes = bcrypt.gensalt(rounds=12)
+            salt_bytes = bcrypt.gensalt(rounds=rounds)
     else:
-        salt_bytes = bcrypt.gensalt(rounds=12)
+        salt_bytes = bcrypt.gensalt(rounds=rounds)
 
     hashed = bcrypt.hashpw(pwd_bytes, salt_bytes)
     return hashed.decode("utf-8"), salt_bytes.decode("utf-8")
@@ -83,8 +91,15 @@ def _b64url_decode(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
 
-def create_token(user_id: str, role: str, email_or_phone: str = "", user_agent: str = "", ip_address: str = "") -> str:
-    """Generate a standards-compliant, minimal HS256 JWT."""
+def create_token(
+    user_id: str,
+    role: str,
+    email_or_phone: str = "",
+    user_agent: str = "",
+    ip_address: str = "",
+    db: Optional[Any] = None,
+) -> str:
+    """Generate a standards-compliant, minimal HS256 JWT and persist DeviceSession."""
     header = {"alg": "HS256", "typ": "JWT"}
     payload = {
         "sub": user_id,
@@ -116,14 +131,21 @@ def create_token(user_id: str, role: str, email_or_phone: str = "", user_agent: 
         else:
             device_name = "Web Browser"
     now_utc = datetime.fromtimestamp(payload["iat"], timezone.utc)
-    with get_db_context() as db:
-        db.add(DeviceSession(id=payload["jti"], user_id=user_id,
-            user_agent=user_agent[:512] if user_agent else None,
-            device_name=device_name or None,
-            ip_address=ip_address[:45] if ip_address else None,
-            created_at=now_utc,
-            last_seen_at=now_utc,
-            expires_at=datetime.fromtimestamp(payload["exp"], timezone.utc)))
+    session_row = DeviceSession(
+        id=payload["jti"],
+        user_id=user_id,
+        user_agent=user_agent[:512] if user_agent else None,
+        device_name=device_name or None,
+        ip_address=ip_address[:45] if ip_address else None,
+        created_at=now_utc,
+        last_seen_at=now_utc,
+        expires_at=datetime.fromtimestamp(payload["exp"], timezone.utc),
+    )
+    if db is not None:
+        db.add(session_row)
+    else:
+        with get_db_context() as owned_db:
+            owned_db.add(session_row)
     return f"{header_b64}.{payload_b64}.{signature}"
 
 
@@ -245,7 +267,7 @@ class AuthService:
             self._lookup[acc["phone"]] = user_id
 
     def register(self, req: RegisterRequest, user_agent: str = "", ip_address: str = "") -> Tuple[UserProfile, str]:
-        """Registers a new user and issues access token."""
+        """Registers a new user and issues access token in a single DB transaction."""
         from fastapi import HTTPException
         from sqlalchemy.exc import IntegrityError
         email_norm = req.email.strip().lower() if req.email else None
@@ -258,29 +280,14 @@ class AuthService:
             if phone_norm and phone_norm in self._lookup:
                 raise ValueError(f"Mobile number '{phone_norm}' is already registered.")
 
-        # Check DB uniqueness
-        try:
-            from app.db.session import get_db_context
-            from app.repositories import UserRepository
-            with get_db_context() as db:
-                if email_norm and UserRepository.get_by_email(db, email_norm):
-                    raise ValueError(f"Email '{email_norm}' is already registered.")
-                if phone_norm and UserRepository.get_by_phone(db, phone_norm):
-                    raise ValueError(f"Mobile number '{phone_norm}' is already registered.")
-        except ValueError:
-            raise
-        except Exception as e:
-            logger.warning("Account uniqueness check failed: %s", type(e).__name__)
-            raise HTTPException(status_code=503, detail="ACCOUNT_STORAGE_UNAVAILABLE")
-
-        user_id = str(uuid.uuid4())
+        # Pre-hash password outside the DB transaction so connections aren't held during CPU work
         pwd_hash, salt = hash_password(req.password)
         now_iso = datetime.now(timezone.utc).isoformat()
         # Public registration can never grant a privileged role.
         role_val = UserRole.USER
 
         user_data = {
-            "id": user_id,
+            "id": "",
             "name": req.name.strip(),
             "email": email_norm,
             "mobile_number": phone_norm,
@@ -294,11 +301,15 @@ class AuthService:
             "last_login": now_iso,
         }
 
-        # Persist to database
+        # Single transaction: uniqueness check + user creation + DeviceSession insert
         try:
             from app.db.session import get_db_context
             from app.repositories import UserRepository
             with get_db_context() as db:
+                if email_norm and UserRepository.get_by_email(db, email_norm):
+                    raise ValueError(f"Email '{email_norm}' is already registered.")
+                if phone_norm and UserRepository.get_by_phone(db, phone_norm):
+                    raise ValueError(f"Mobile number '{phone_norm}' is already registered.")
                 db_user = UserRepository.create_user(
                     db=db,
                     name=user_data["name"],
@@ -311,6 +322,17 @@ class AuthService:
                 )
                 user_id = db_user.id
                 user_data["id"] = user_id
+                identity = email_norm or phone_norm or user_id
+                token = create_token(
+                    user_id,
+                    role_val.value,
+                    identity,
+                    user_agent=user_agent,
+                    ip_address=ip_address,
+                    db=db,
+                )
+        except ValueError:
+            raise
         except IntegrityError as e:
             logger.info("Duplicate registration rejected by DB constraint: %s", type(e).__name__)
             raise ValueError("An account with this email or mobile number is already registered.")
@@ -324,24 +346,35 @@ class AuthService:
         if phone_norm:
             self._lookup[phone_norm] = user_id
 
-        identity = email_norm or phone_norm or user_id
-        token = create_token(user_id, user_data["role"].value, identity, user_agent=user_agent, ip_address=ip_address)
         profile = self._to_profile(user_data)
         return profile, token
 
     def login(self, email_or_phone: str, password: str, user_agent: str = "", ip_address: str = "") -> Tuple[UserProfile, str]:
-        """Authenticates user credentials and issues token."""
+        """Authenticates user credentials and issues token in a single DB transaction."""
         from fastapi import HTTPException
+        from sqlalchemy import func, or_
+        from sqlalchemy.orm import joinedload
         ident = email_or_phone.strip()
         key = ident.lower()
-        db_user = None
         user_data: Optional[Dict[str, Any]] = None
+        token: Optional[str] = None
 
         try:
+            from app.db.models import User
             from app.db.session import get_db_context
-            from app.repositories import UserRepository
             with get_db_context() as db:
-                db_user = UserRepository.get_by_identifier(db, ident)
+                db_user = (
+                    db.query(User)
+                    .options(joinedload(User.government_profile), joinedload(User.preferences))
+                    .filter(
+                        or_(
+                            func.lower(User.email) == key,
+                            User.mobile_number == ident,
+                            User.id == ident,
+                        )
+                    )
+                    .first()
+                )
                 if db_user:
                     if not db_user.is_active:
                         raise HTTPException(status_code=403, detail="This account is disabled.")
@@ -349,6 +382,7 @@ class AuthService:
                         raise ValueError("Invalid email/phone or password.")
                     now_utc = datetime.now(timezone.utc)
                     db_user.last_login = now_utc
+                    role_val = UserRole(db_user.role)
                     user_data = {
                         "id": db_user.id,
                         "name": db_user.name,
@@ -357,7 +391,7 @@ class AuthService:
                         "password_hash": db_user.password_hash,
                         "password_salt": db_user.password_salt,
                         "preferred_language": db_user.preferred_language,
-                        "role": UserRole(db_user.role),
+                        "role": role_val,
                         "operational_region": db_user.government_profile.jurisdiction_region if db_user.government_profile else None,
                         "location_permission_status": db_user.location_permission_status,
                         "location_sharing_enabled": db_user.location_sharing_enabled,
@@ -365,6 +399,14 @@ class AuthService:
                         "created_at": db_user.created_at.isoformat() if db_user.created_at else now_utc.isoformat(),
                         "last_login": now_utc.isoformat(),
                     }
+                    token = create_token(
+                        db_user.id,
+                        role_val.value,
+                        ident,
+                        user_agent=user_agent,
+                        ip_address=ip_address,
+                        db=db,
+                    )
         except (HTTPException, ValueError):
             raise
         except Exception as e:
@@ -392,13 +434,14 @@ class AuthService:
             if user_data.get("mobile_number"):
                 self._lookup[user_data["mobile_number"]] = uid
 
-        token = create_token(
-            user_data["id"],
-            user_data["role"].value,
-            ident,
-            user_agent=user_agent,
-            ip_address=ip_address,
-        )
+        if token is None:
+            token = create_token(
+                user_data["id"],
+                user_data["role"].value,
+                ident,
+                user_agent=user_agent,
+                ip_address=ip_address,
+            )
         profile = self._to_profile(user_data)
         return profile, token
 
@@ -407,19 +450,32 @@ class AuthService:
         authoritative_email: bool, preferred_language: str = "en",
         user_agent: str = "", ip_address: str = "",
     ) -> Tuple[UserProfile, str]:
-        """Bind verified Google subjects to durable accounts; never mint fallback users."""
+        """Bind verified Google subjects to durable accounts in a single DB transaction."""
         from fastapi import HTTPException
         from sqlalchemy.exc import IntegrityError
         from sqlalchemy import func
+        from sqlalchemy.orm import joinedload
         from app.db.session import get_db_context
         from app.db.models import User
         from app.repositories import UserRepository
         email_clean = email.strip().lower()
         try:
             with get_db_context() as db:
-                db_user = db.query(User).filter(User.google_subject == subject).with_for_update().first()
+                db_user = (
+                    db.query(User)
+                    .options(joinedload(User.government_profile), joinedload(User.preferences))
+                    .filter(User.google_subject == subject)
+                    .with_for_update()
+                    .first()
+                )
                 if db_user is None:
-                    db_user = db.query(User).filter(func.lower(User.email) == email_clean).with_for_update().first()
+                    db_user = (
+                        db.query(User)
+                        .options(joinedload(User.government_profile), joinedload(User.preferences))
+                        .filter(func.lower(User.email) == email_clean)
+                        .with_for_update()
+                        .first()
+                    )
                     if db_user is not None:
                         if db_user.google_subject or not authoritative_email:
                             raise HTTPException(status_code=409, detail=f"Sign in with your existing {APP_NAME} credentials to use this account.")
@@ -433,11 +489,27 @@ class AuthService:
                     db_user.google_subject = subject
                 if not db_user.is_active:
                     raise HTTPException(status_code=403, detail="This account is disabled.")
-                db_user.last_login = datetime.now(timezone.utc)
+                now_utc = datetime.now(timezone.utc)
+                db_user.last_login = now_utc
                 db.flush()
                 user_id = db_user.id
                 role = db_user.role
                 identity = db_user.email or user_id
+                token = create_token(user_id, role, identity, user_agent, ip_address, db=db)
+                profile = UserProfile(
+                    id=db_user.id,
+                    name=db_user.name,
+                    email=db_user.email,
+                    mobile_number=db_user.mobile_number,
+                    preferred_language=db_user.preferred_language,
+                    role=UserRole(db_user.role),
+                    operational_region=db_user.government_profile.jurisdiction_region if db_user.government_profile else None,
+                    location_permission_status=db_user.location_permission_status,
+                    location_sharing_enabled=db_user.location_sharing_enabled,
+                    vessel_class=db_user.preferences.vessel_class if db_user.preferences else None,
+                    created_at=db_user.created_at.isoformat() if db_user.created_at else now_utc.isoformat(),
+                    last_login=now_utc.isoformat(),
+                )
         except HTTPException:
             raise
         except IntegrityError as exc:
@@ -445,10 +517,6 @@ class AuthService:
         except Exception as exc:
             logger.warning("Google account persistence failed: %s", type(exc).__name__)
             raise HTTPException(status_code=503, detail="ACCOUNT_STORAGE_UNAVAILABLE") from exc
-        profile = self.get_user_by_id(user_id)
-        if profile is None:
-            raise HTTPException(status_code=503, detail="ACCOUNT_STORAGE_UNAVAILABLE")
-        token = create_token(user_id, role, identity, user_agent, ip_address)
         return profile, token
 
     def get_user_by_id(self, user_id: str) -> Optional[UserProfile]:

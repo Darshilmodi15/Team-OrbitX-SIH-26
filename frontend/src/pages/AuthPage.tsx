@@ -1,5 +1,5 @@
 import { useNavigate, useLocation, Link } from "react-router-dom";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import {
   AlertCircle,
@@ -23,7 +23,7 @@ import { AppearanceMenu } from "@/components/orca/AppearanceMenu";
 import "@/components/orca/public-pages.css";
 import { SEO } from "@/components/SEO";
 import { trackEvent } from "@/lib/orca/analytics";
-import { confirmPasswordReset, requestPasswordReset } from "@/services/api";
+import { confirmPasswordReset, requestPasswordReset, warmUpBackend } from "@/services/api";
 
 interface FieldErrors {
   name?: string;
@@ -53,8 +53,24 @@ export default function AuthPage() {
   const [resetStep, setResetStep] = useState<"request" | "confirm">("request");
   const submittingRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitStage, setSubmitStage] = useState<"initial" | "waking" | "starting">("initial");
   const [remember, setRemember] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
+
+  // Pre-warm the backend while the user types credentials so cold-start latency is hidden.
+  useEffect(() => {
+    warmUpBackend();
+  }, []);
+
+  useEffect(() => {
+    if (!isSubmitting) return;
+    const t1 = window.setTimeout(() => setSubmitStage("waking"), 2500);
+    const t2 = window.setTimeout(() => setSubmitStage("starting"), 8000);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [isSubmitting]);
 
   const clearErrors = () => {
     setGoogleError(null);
@@ -125,6 +141,7 @@ export default function AuthPage() {
   async function submitGoogle(credential: string) {
     if (submittingRef.current) return;
     submittingRef.current = true;
+    setSubmitStage("initial");
     setIsSubmitting(true);
     clearErrors();
     try {
@@ -149,6 +166,7 @@ export default function AuthPage() {
 
     if (!validate()) return;
     submittingRef.current = true;
+    setSubmitStage("initial");
     setIsSubmitting(true);
     try {
       const rawContact = form.contact.trim();
@@ -226,6 +244,7 @@ export default function AuthPage() {
       return;
     }
     submittingRef.current = true;
+    setSubmitStage("initial");
     setIsSubmitting(true);
     try {
       await confirmPasswordReset(form.resetToken.trim(), form.password);
@@ -638,7 +657,15 @@ export default function AuthPage() {
               {isSubmitting ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  <span>Verifying Credentials...</span>
+                  <span>
+                    {submitStage === "starting"
+                      ? "Server is starting up — almost ready..."
+                      : submitStage === "waking"
+                        ? "Waking up server, almost ready..."
+                        : mode === "register"
+                          ? "Creating account..."
+                          : "Signing in..."}
+                  </span>
                 </>
               ) : (
                 <>

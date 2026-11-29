@@ -16,6 +16,10 @@ services:
         sync: false
       - key: APP_ENV
         value: production
+      - key: SKIP_RUNTIME_MIGRATIONS
+        value: "true"
+      - key: BCRYPT_ROUNDS
+        value: "10"
       - key: LANGUAGE_PROVIDER
         value: sarvam
       - key: JWT_SECRET_KEY
