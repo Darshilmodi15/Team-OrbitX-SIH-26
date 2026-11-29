@@ -90,7 +90,7 @@ export function trackPFZExplore(portName?: string, zoneId?: string) {
 function logEvent(event: AnalyticsEvent) {
   // In development, log friendly output
   if (import.meta.env.DEV) {
-    console.debug(`[ORCA Analytics] 📊 ${event.name}:`, event);
+    console.debug(`[Matsya Analytics] 📊 ${event.name}:`, event);
   }
 
   // Store in local ring buffer for audit / telemetry export

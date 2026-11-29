@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { IncidentCard } from "@/components/orca/IncidentCard";
 import { SEO } from "@/components/SEO";
 import { AppShell } from "@/components/orca/AppShell";
+import { getLocalizedAppName, POWERED_BY } from "@/lib/brand";
 import { useSession } from "@/lib/orca/session";
 import { useI18n, type TKey } from "@/lib/orca/i18n";
 import {
@@ -162,13 +163,16 @@ export default function OperationsPage() {
   return (
     <AppShell>
       <SEO
-        title={`${t(admin ? "ops.system" : "ops.overview")} | Matsya`}
+        title={`${t(admin ? "ops.system" : "ops.overview")} | ${admin ? "Matsya Admin Portal" : "Matsya Officer Portal"}`}
         description={t(admin ? "ops.health" : "ops.region")}
       />
       <section className="space-y-5">
         <div className="flex flex-wrap justify-between gap-3">
           <div>
-            <p className="text-sm text-teal-400">{t(admin ? "ops.admin" : "ops.officer")}</p>
+            <p className="text-sm font-semibold text-teal-600 dark:text-teal-400">
+              {getLocalizedAppName(lang)} · {t(admin ? "ops.admin" : "ops.officer")}{" "}
+              <span className="font-mono text-[11px] font-normal text-muted-foreground">({POWERED_BY})</span>
+            </p>
             <h1 className="text-3xl font-bold">{t(admin ? "ops.system" : "ops.overview")}</h1>
           </div>
           <button

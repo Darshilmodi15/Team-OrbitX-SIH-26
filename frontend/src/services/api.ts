@@ -320,7 +320,7 @@ export async function queryORCA(payload: QueryPayload) {
     return await response.json();
   } catch (error: any) {
     if (error.name === 'TypeError' && error.message?.includes('fetch')) {
-      throw new Error('Unable to reach ORCA backend. Please ensure the backend server is running at ' + API_BASE_URL);
+      throw new Error('Unable to reach Matsya backend. Please ensure the backend server is running at ' + API_BASE_URL);
     }
     throw error;
   }

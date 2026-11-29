@@ -31,7 +31,7 @@ class SafetyNotification(BaseModel):
     message: str = Field(..., description="Detailed safety advisory text")
     severity: NotificationSeverity = Field(default=NotificationSeverity.INFO, description="Alert severity level")
     category: NotificationCategory = Field(default=NotificationCategory.WEATHER, description="Alert category")
-    source: str = Field(default="ORCA Safety Engine", description="Data provenance (e.g. INCOIS, Indian Coast Guard)")
+    source: str = Field(default="Matsya Safety Engine", description="Data provenance (e.g. INCOIS, Indian Coast Guard)")
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat(), description="ISO timestamp")
     is_read: bool = Field(default=False, description="Read state")
     language: Optional[str] = Field(default="en", description="Language ISO code ('en', 'gu', 'hi', 'ta', etc.)")

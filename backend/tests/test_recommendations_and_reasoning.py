@@ -42,7 +42,7 @@ def test_recommendation_generation_evidence_contract(wave, wind, level, priority
     assert rec.confidence_score is None
     assert rec.reliability_tier == "ORCA_HEURISTIC"
     assert f"wave_height_m: {wave}" in rec.supporting_evidence
-    assert "ORCA heuristic" in rec.title
+    assert "Matsya heuristic" in rec.title
     assert "does not issue departure clearance" in rec.directive
     assert "Missing evidence:" in " ".join(rec.supporting_evidence)
 

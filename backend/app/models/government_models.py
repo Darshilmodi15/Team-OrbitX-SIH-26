@@ -50,5 +50,5 @@ class CreateAnnouncementRequest(BaseModel):
     summary: str = Field(..., min_length=10, max_length=2000)
     full_text: str = Field(..., min_length=20, max_length=20000)
     category: AnnouncementCategory = Field(default=AnnouncementCategory.GENERAL_NOTICE)
-    reference_number: str = Field(default="DOF/ORCA/2026/01", max_length=100)
+    reference_number: str = Field(default="DOF/MATSYA/2026/01", max_length=100)
     is_urgent: bool = Field(default=False)

@@ -51,7 +51,7 @@ export function evaluateProximityAlert(
     return {
       triggered: true,
       severity: "warning",
-      reason: "ORCA heuristic classifies current sea state as UNSAFE for small craft.",
+      reason: "Matsya safety check classifies current sea state as UNSAFE for small craft.",
     };
   }
 

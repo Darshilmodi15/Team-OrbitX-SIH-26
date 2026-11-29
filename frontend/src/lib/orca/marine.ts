@@ -224,7 +224,7 @@ function normalizeAlerts(data: BackendAlerts | null): Alert[] {
       : severity.includes("warning") || severity.includes("caution")
         ? "warning"
         : "info";
-    const source = String(alert.source ?? "ORCA hazard agent");
+    const source = String(alert.source ?? "Matsya safety engine");
     return {
       id: String(alert.id ?? `backend-alert-${index}`),
       level,

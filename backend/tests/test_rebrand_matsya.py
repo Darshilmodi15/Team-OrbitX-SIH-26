@@ -123,3 +123,27 @@ def test_public_base_url_and_cors_domains(monkeypatch):
         headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "GET"},
     )
     assert blocked.headers.get("access-control-allow-origin") is None
+
+
+def test_portal_and_service_rebrand_keeps_orca_only_in_powered_by_orca():
+    from app.core.brand import DEMO_ADMIN_EMAIL, DEMO_OFFICER_EMAIL
+    from app.models.government_models import CreateAnnouncementRequest
+    from app.models.notification_models import SafetyNotification
+    from app.services.demo_scenarios import SOURCE as DEMO_SOURCE
+    from app.services.tide_service import compute_lunar_tide_estimate
+
+    assert DEMO_ADMIN_EMAIL.endswith("@matsya.app")
+    assert DEMO_OFFICER_EMAIL.endswith("@matsya.app")
+    assert "MATSYA" in CreateAnnouncementRequest(
+        title="Coastal Safety Notice",
+        summary="Waves expected above 2.0m along Saurashtra coast.",
+        full_text="Small country craft are advised not to venture beyond nearshore waters for the next 24 hours.",
+    ).reference_number
+    assert "ORCA" not in SafetyNotification(
+        id="n1",
+        title="Test",
+        message="Test",
+    ).source
+    assert "Matsya" in DEMO_SOURCE and "ORCA" not in DEMO_SOURCE
+    lunar = compute_lunar_tide_estimate(20.9, 70.37)
+    assert "Matsya" in lunar["source"] and "ORCA" not in lunar["source"]

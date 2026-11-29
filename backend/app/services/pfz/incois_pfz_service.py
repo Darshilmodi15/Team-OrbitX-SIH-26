@@ -176,7 +176,7 @@ class IncoisPFZService:
         self._key_locks = {}
 
     def get_sectors(self):
-        return [{**copy.deepcopy(info), "bounds_kind": "approximate_selection_hint", "metadata_source": "ORCA sector catalogue; names from INCOIS", "issuing_authority": None} for info in COASTAL_SECTORS.values()]
+        return [{**copy.deepcopy(info), "bounds_kind": "approximate_selection_hint", "metadata_source": "Matsya sector catalogue; names from INCOIS", "issuing_authority": None} for info in COASTAL_SECTORS.values()]
 
     def _unavailable(self, sector, language, code, reason, **extra):
         info = COASTAL_SECTORS.get(sector, {})

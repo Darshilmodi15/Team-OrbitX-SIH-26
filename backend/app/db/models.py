@@ -304,7 +304,7 @@ class Notification(Base):
     severity = Column(String(50), default="INFO", nullable=False, index=True)
     title = Column(String(255), nullable=False)
     message = Column(Text, nullable=False)
-    source = Column(String(100), default="ORCA Safety Engine", nullable=False)
+    source = Column(String(100), default="Matsya Safety Engine", nullable=False)
     is_read = Column(Boolean, default=False, nullable=False, index=True)
     language = Column(String(10), default="en", nullable=False, index=True)
     translated_title = Column(String(255), nullable=True)

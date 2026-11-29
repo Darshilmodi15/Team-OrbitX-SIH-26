@@ -19,7 +19,7 @@ SCENARIO_SPECIES = {
     "surat": ["Bombay Duck", "Silver Pomfret", "Hilsa"],
     "veraval": ["Yellowfin Tuna", "Indian Squid", "Ribbonfish"],
 }
-SOURCE = "ORCA Illustrative Dataset [SIMULATION]"
+SOURCE = "Matsya Illustrative Dataset [SIMULATION]"
 
 
 class MarineDataProvider(Protocol):

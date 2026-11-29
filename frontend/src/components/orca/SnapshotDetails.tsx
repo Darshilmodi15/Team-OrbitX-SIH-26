@@ -67,7 +67,7 @@ export function SnapshotDetails({
           {t("state.updated")}: {snapshot.provenance.retrieved_at}
         </p>
         <p>Expires: {snapshot.expires_at}</p>
-        <p>ORCA engine assessment: {snapshot.risk.level}</p>
+        <p>Matsya safety assessment (powered by ORCA): {snapshot.risk.level}</p>
         <ul>
           {snapshot.risk.reasons.map((reason, index) => (
             <li key={index}>{reason}</li>

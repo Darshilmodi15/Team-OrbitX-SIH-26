@@ -76,14 +76,14 @@ class MSG91SMSTransport:
             url = "https://control.msg91.com/api/v5/flow/"
             body = {
                 "template_id": self.template_id,
-                "sender": self.sender_id or "ORCAMR",
+                "sender": self.sender_id or "MATSYA",
                 "short_url": "0",
                 "recipients": [{"mobiles": dest, "message": message[:1000]}],
             }
         else:
             url = "https://api.msg91.com/api/v2/sendsms"
             body = {
-                "sender": self.sender_id or "ORCAMR",
+                "sender": self.sender_id or "MATSYA",
                 "route": "4",
                 "country": "91",
                 "sms": [{"message": message[:1000], "to": [dest]}],

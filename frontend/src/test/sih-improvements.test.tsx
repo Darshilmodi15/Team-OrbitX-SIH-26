@@ -118,7 +118,7 @@ describe("SIH 2026 Upgrades", () => {
     await waitFor(() => expect(screen.getByText(/36 km/)).toBeInTheDocument());
     expect(screen.getByText(/16\.71 L/)).toBeInTheDocument();
     expect(screen.getByText(/Save ~₹555\.75/)).toBeInTheDocument();
-    expect(screen.getByText(/ORCA Heuristic/i)).toBeInTheDocument();
+    expect(screen.getByText(/Matsya Heuristic/i)).toBeInTheDocument();
   });
 
   it("renders LunarTideCard with non-clearance astronomical disclaimer", async () => {
@@ -126,7 +126,7 @@ describe("SIH 2026 Upgrades", () => {
       status: "estimated",
       is_authoritative: false,
       reliability_tier: "ASTRONOMICAL_ESTIMATE",
-      source: "ORCA Astronomical Lunar Model (M2/S2)",
+      source: "Matsya Astronomical Lunar Model (M2/S2)",
       date_ist: "2026-11-23",
       lunar_age_days: 14.1,
       illumination_pct: 98.7,

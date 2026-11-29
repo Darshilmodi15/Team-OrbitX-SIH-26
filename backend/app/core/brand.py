@@ -11,7 +11,7 @@ POWERED_BY = "powered by ORCA"
 DEFAULT_PUBLIC_BASE_URL = "https://matsya.app"
 
 DEMO_FISHERMAN_EMAIL = "fisherman@matsya.app"
-DEMO_OFFICER_EMAIL = "officer@fisheries.gov.in"
+DEMO_OFFICER_EMAIL = "officer@matsya.app"
 DEMO_ADMIN_EMAIL = "admin@matsya.app"
 
 

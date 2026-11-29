@@ -28,7 +28,7 @@ def process_snapshot_chat(request, user, db, provider, history):
         started = now
     decision = bhashini_service.determine_query_language(text=request.message,
         requested_lang=request.language or "auto", session_id=request.session_id)
-    event("Language selection", "ORCA language layer", detail=decision.response_language)
+    event("Language selection", "Matsya language layer", detail=decision.response_language)
     english = decision.english_normalized_query or request.message
     general = simple_conversation(request.message) or simple_conversation(english)
     intent = "general" if general else _fallback_intent(english).get("intent", "general")
@@ -37,7 +37,7 @@ def process_snapshot_chat(request, user, db, provider, history):
     # actually used it; greetings and definitions remain provider independent.
     previous = chat_snapshot_from_history(db, user.id, request.session_id)
     marine = not general and not definition and (intent != "general" or previous is not None or request.snapshot_id is not None)
-    event("Intent routing", "ORCA intent rules", detail=intent)
+    event("Intent routing", "Matsya intent rules", detail=intent)
     snap = None
     effective_date = request.date or datetime.now(IST).date().isoformat()
     evidence = EvidenceBundle(date=effective_date, connectivity_mode="UNAVAILABLE")
@@ -66,7 +66,7 @@ def process_snapshot_chat(request, user, db, provider, history):
           "complete" if snap else "skipped" if not marine else "unavailable",
           detail="Owned canonical snapshot" if snap else "No local marine evidence used")
     if snap:
-        trace.append({"stage":"Risk assessment", "provider":"ORCA deterministic risk engine", "status":"snapshot_result",
+        trace.append({"stage":"Risk assessment", "provider":"Matsya risk engine (powered by ORCA)", "status":"snapshot_result",
                       "latency_ms":None, "timestamp":snap.provenance["retrieved_at"], "detail":snap.risk["level"]})
     location_title = (f"{snap.location.name}; requested time {snap.request.requested_time}" if snap else
         "No marine evidence requested for this conversational turn. Do not infer whether the user has a saved location." if general or definition else

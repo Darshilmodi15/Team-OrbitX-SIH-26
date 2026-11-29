@@ -41,7 +41,7 @@ class RecommendationReasoningEngine:
             w = bundle.weather
             recommendations.append(OperationalRecommendation(
                 id=f"REC-SAF-{rec_index:02d}", category="SAFETY",
-                title=f"ORCA heuristic assessment: {risk.level}",
+                title=f"Matsya heuristic assessment: {risk.level}",
                 directive="Consult current official marine advisories before making navigation decisions. Matsya does not issue departure clearance.",
                 priority="CRITICAL" if risk.level == "unsafe" else "HIGH" if risk.level == "caution" else "INFO",
                 confidence_score=None, reliability_tier="ORCA_HEURISTIC",
@@ -145,7 +145,7 @@ class RecommendationReasoningEngine:
             boundary = bundle.boundary
             recommendations.append(OperationalRecommendation(
                 id=f"REC-GEO-{rec_index:02d}", category="GEOFENCE",
-                title="ORCA boundary reference assessment",
+                title="Matsya boundary reference assessment",
                 directive="Consult current official charts and restrictions. Reference geometry does not establish legal or navigational clearance.",
                 priority="HIGH" if not boundary.inside_eez or (boundary.distance_to_boundary_km is not None and boundary.distance_to_boundary_km < 15) else "INFO",
                 supporting_evidence=[f"Source: {boundary.source}", f"Inside reference polygon: {boundary.inside_eez}", f"Distance to reference boundary (km): {boundary.distance_to_boundary_km}"],
@@ -169,7 +169,7 @@ class RecommendationReasoningEngine:
                     f"Issuing Agency: {alert.source}",
                     f"Freshness: {alert.freshness or 'UNAVAILABLE'}",
                 ]
-                reasoning = "ORCA derived this alert from the supplied evidence. It is not a retrieved government bulletin."
+                reasoning = "Matsya derived this alert from the supplied evidence. It is not a retrieved government bulletin."
                 prio = "CRITICAL" if alert.severity.lower() in ["critical", "warning"] else "HIGH"
                 recommendations.append(
                     OperationalRecommendation(
@@ -272,7 +272,7 @@ class RecommendationReasoningEngine:
             za = bundle.zone_avoidance
             recommendations.append(OperationalRecommendation(
                 id=f"REC-ZONE-{rec_index:02d}", category="SAFETY",
-                title="ORCA zone coverage assessment", priority="HIGH" if za.avoided_zones else "INFO",
+                title="Matsya zone coverage assessment", priority="HIGH" if za.avoided_zones else "INFO",
                 directive="Review identified restrictions and current official advisories. No safe alternative is established by incomplete coverage.",
                 supporting_evidence=[item.reason for item in za.avoided_zones] + ["Missing evidence: " + ", ".join(za.missing_evidence)],
                 reasoning=za.summary, source="orca_heuristic", reliability_tier="ORCA_HEURISTIC", confidence_score=None,

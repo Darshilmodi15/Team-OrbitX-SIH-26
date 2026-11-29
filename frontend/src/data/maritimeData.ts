@@ -783,7 +783,7 @@ export const TRANSLATIONS: Record<string, TranslationSchema> = {
     legendHazard: 'Severe Weather Hazard',
     mapHint: '💡 Click anywhere on the sea to relocate vessel GPS',
     chatTitle: 'Sagar Mitra · Matsya',
-    chatSubtitle: 'Powered by ORCA Decision Support Engine',
+    chatSubtitle: 'Matsya — powered by ORCA',
     onlineStatus: 'Online',
     welcomeHeading: "Hello! I'm Sagar Mitra, your Matsya marine assistant.",
     welcomeBody: 'You can ask me about PFZ fishing spots, weather forecasts, tides, sea conditions, marine safety, cyclone alerts, geofences and safe routes.',

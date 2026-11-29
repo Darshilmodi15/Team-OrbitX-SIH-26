@@ -241,7 +241,7 @@ class TideInfo(BaseModel):
     secondary_high_tide_height_m: Optional[float] = Field(default=None, description="Secondary high tide height in meters")
     tidal_phase: str = Field(default="Spring Tide", description="Tidal phase ('Spring Tide', 'Neap Tide', 'Transitional')")
     tidal_range_m: Optional[float] = Field(default=None, description="Difference between high and low tide in meters")
-    source: str = Field(default="ORCA regional tidal harmonic estimate; official tide feed integration pending", description="Tidal data provenance")
+    source: str = Field(default="Matsya regional tidal harmonic estimate; official tide feed integration pending", description="Tidal data provenance")
 
 
 class OceanAnalyticsEvidence(BaseModel):
@@ -268,7 +268,7 @@ class EcologyEvidence(BaseModel):
     primary_causes: List[str] = Field(default_factory=list, description="Key environmental and anthropogenic drivers of decline")
     recommendations: List[str] = Field(default_factory=list, description="Actionable recovery and sustainable management recommendations")
     analysis_summary: str = Field(..., description="Detailed explanatory text")
-    source: str = Field(default="ORCA Marine Ecological Reasoning Engine & CMFRI/INCOIS Oceanographic Synthesis", description="Data provenance")
+    source: str = Field(default="Matsya Marine Ecological Engine (powered by ORCA) & CMFRI/INCOIS Oceanographic Synthesis", description="Data provenance")
 
 
 class ZoneAvoidanceItem(BaseModel):
@@ -288,7 +288,7 @@ class ZoneAvoidanceEvidence(BaseModel):
     avoided_zones: List[ZoneAvoidanceItem] = Field(default_factory=list, description="List of specific zones to avoid")
     safe_alternative_zones: List[Dict[str, Any]] = Field(default_factory=list, description="Recommended safe alternative fishing zones")
     summary: str = Field(..., description="Summary advisory for avoidance")
-    source: str = Field(default="ORCA Multi-Agent Hazard & Geofencing Avoidance Engine", description="Provenance")
+    source: str = Field(default="Matsya Hazard & Geofencing Engine (powered by ORCA)", description="Provenance")
 
 
 class OperationalRecommendation(BaseModel):

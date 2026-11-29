@@ -191,7 +191,7 @@ def compute_lunar_tide_estimate(lat: float, lon: float, target_date: Optional[st
         "status": "estimated",
         "is_authoritative": False,
         "reliability_tier": "ASTRONOMICAL_ESTIMATE",
-        "source": "ORCA Astronomical Lunar Model (M2/S2)",
+        "source": "Matsya Astronomical Lunar Model (M2/S2)",
         "date_ist": day_start_ist.date().isoformat(),
         "location": {"lat": round(lat, 4), "lon": round(lon, 4)},
         "lunar_age_days": round(days_since_new, 2),

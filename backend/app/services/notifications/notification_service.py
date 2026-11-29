@@ -182,7 +182,7 @@ class NotificationService:
                 message=f"Vessel is {dist_imbl_pak:.1f} km from the India-Pakistan International Maritime Boundary Line. Maintain safe heading to avoid border crossing.",
                 severity=NotificationSeverity.CRITICAL,
                 category=NotificationCategory.GEOFENCE,
-                source="ORCA Spatial Geofence Engine",
+                source="Matsya Spatial Geofence Engine",
                 timestamp=now_iso,
                 is_read=False,
             )
@@ -198,7 +198,7 @@ class NotificationService:
                 message=f"Vessel is {dist_imbl_sl:.1f} km from Sri Lanka Maritime Border in Palk Strait. Strict naval surveillance active.",
                 severity=NotificationSeverity.HIGH,
                 category=NotificationCategory.GEOFENCE,
-                source="ORCA Spatial Geofence Engine",
+                source="Matsya Spatial Geofence Engine",
                 timestamp=now_iso,
                 is_read=False,
             )
@@ -229,7 +229,7 @@ class NotificationService:
                 message=f"Matsya threshold alert. Wave height (m): {wave_height_m if wave_height_m is not None else 'unavailable'}; wind gusts (km/h): {wind_gusts_kmh if wind_gusts_kmh is not None else 'unavailable'}. Consult official advisories.",
                 severity=NotificationSeverity.CRITICAL,
                 category=NotificationCategory.WEATHER,
-                source="ORCA heuristic from supplied measurements",
+                source="Matsya heuristic from supplied measurements",
                 timestamp=now_iso,
                 is_read=False,
             )
@@ -248,7 +248,7 @@ class NotificationService:
                     message=f"Vessel course vector is closing distance toward restricted boundary ({curr_dist:.1f} km remaining). Please verify navigation plan.",
                     severity=NotificationSeverity.HIGH,
                     category=NotificationCategory.ANOMALY,
-                    source="ORCA Anomaly Engine",
+                    source="Matsya Anomaly Engine",
                     timestamp=now_iso,
                     is_read=False,
                 )
