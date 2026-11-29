@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
@@ -12,22 +12,23 @@ import { MatsyaLoader } from "./components/orca/MatsyaLoader";
 import { LocationGate } from "./components/orca/LocationGate";
 import { ServiceState } from "./components/orca/ServiceState";
 import { RouteScrollReset } from "./components/orca/RouteScrollReset";
+import { lazyWithRecovery } from "./lib/chunk-recovery";
 
-const LandingPage = lazy(() => import("./pages/LandingPage"));
-const LanguagePage = lazy(() => import("./pages/LanguagePage"));
-const AuthPage = lazy(() => import("./pages/AuthPage"));
-const LocationPage = lazy(() => import("./pages/LocationPage"));
-const DashboardPage = lazy(() => import("./pages/DashboardPage"));
-const MapPage = lazy(() => import("./pages/MapPage"));
-const AssistantPage = lazy(() => import("./pages/AssistantPage"));
-const AlertsPage = lazy(() => import("./pages/AlertsPage"));
-const ServicesPage = lazy(() => import("./pages/ServicesPage"));
-const SettingsPage = lazy(() => import("./pages/SettingsPage"));
-const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
-const TermsPage = lazy(() => import("./pages/TermsPage"));
-const ThankYouPage = lazy(() => import("./pages/ThankYouPage"));
-const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
-const OperationsPage = lazy(() => import("./pages/OperationsPage"));
+const LandingPage = lazyWithRecovery(() => import("./pages/LandingPage"));
+const LanguagePage = lazyWithRecovery(() => import("./pages/LanguagePage"));
+const AuthPage = lazyWithRecovery(() => import("./pages/AuthPage"));
+const LocationPage = lazyWithRecovery(() => import("./pages/LocationPage"));
+const DashboardPage = lazyWithRecovery(() => import("./pages/DashboardPage"));
+const MapPage = lazyWithRecovery(() => import("./pages/MapPage"));
+const AssistantPage = lazyWithRecovery(() => import("./pages/AssistantPage"));
+const AlertsPage = lazyWithRecovery(() => import("./pages/AlertsPage"));
+const ServicesPage = lazyWithRecovery(() => import("./pages/ServicesPage"));
+const SettingsPage = lazyWithRecovery(() => import("./pages/SettingsPage"));
+const PrivacyPage = lazyWithRecovery(() => import("./pages/PrivacyPage"));
+const TermsPage = lazyWithRecovery(() => import("./pages/TermsPage"));
+const ThankYouPage = lazyWithRecovery(() => import("./pages/ThankYouPage"));
+const NotFoundPage = lazyWithRecovery(() => import("./pages/NotFoundPage"));
+const OperationsPage = lazyWithRecovery(() => import("./pages/OperationsPage"));
 
 function RouteFallback() {
   return <MatsyaLoader variant="fullscreen" />;
@@ -50,6 +51,17 @@ function RoleRoute({ roles, children }: { roles: Array<"user" | "government" | "
   if (!ready) return <RouteFallback />;
   if (!user) return <Navigate to="/login" state={{ from: pathname }} replace />;
   return roles.includes(user.role) ? children : <Navigate to="/dashboard" replace />;
+}
+
+function OperationsRedirect() {
+  const { user, ready, sessionExpired, sessionError, retrySession } = useSession();
+  if (sessionExpired) return <ServiceState kind="expired" />;
+  if (sessionError) return <ServiceState retry={retrySession} />;
+  if (!ready) return <RouteFallback />;
+  if (!user) return <Navigate to="/login" state={{ from: "/operations" }} replace />;
+  if (user.role === "admin") return <Navigate to="/admin" replace />;
+  if (user.role === "government") return <Navigate to="/officer" replace />;
+  return <Navigate to="/dashboard" replace />;
 }
 
 function DashboardRoute() {
@@ -88,6 +100,7 @@ export default function App() {
                   <Route path="/dashboard" element={<DashboardRoute />} />
                   <Route path="/officer" element={<RoleRoute roles={["government"]}><OperationsPage /></RoleRoute>} />
                   <Route path="/admin" element={<RoleRoute roles={["admin"]}><OperationsPage /></RoleRoute>} />
+                  <Route path="/operations" element={<OperationsRedirect />} />
                   <Route path="/home" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/map" element={<ProtectedRoute><LocationGate><MapPage /></LocationGate></ProtectedRoute>} />
                   <Route path="/assistant" element={<ProtectedRoute><LocationGate><AssistantPage /></LocationGate></ProtectedRoute>} />

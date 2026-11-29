@@ -151,3 +151,30 @@ it('keeps locationReady false when saved location lookup fails during restore', 
   expect(result.current.locationReady).toBe(false);
   expect(result.current.location).toBeNull();
 });
+
+it('marks ready immediately on fresh sign-in even if an older profile check fails later', async () => {
+  let rejectInitial!: (err: Error) => void;
+  sessionStorage.setItem('orca.auth.session', 'stale-token');
+  vi.mocked(getUserProfile).mockReturnValueOnce(new Promise((_res, rej) => { rejectInitial = rej; }));
+  vi.mocked(loginUser).mockResolvedValueOnce(authResult);
+  const { result } = renderHook(() => useSession(), { wrapper });
+  expect(result.current.ready).toBe(false);
+  await act(() => result.current.signIn({ contact: 'm@example.com', password: 'pw', remember: false }));
+  expect(result.current.ready).toBe(true);
+  expect(result.current.user?.id).toBe('u1');
+  await act(async () => { rejectInitial(Object.assign(new Error('stale 401'), { status: 401 })); });
+  expect(result.current.ready).toBe(true);
+  expect(result.current.user?.id).toBe('u1');
+});
+
+it('sets locationReady immediately for admin accounts without blocking on coastal location fetch', async () => {
+  vi.mocked(fetchSavedLocation).mockClear();
+  const adminResult = { access_token: 'admin.jwt.sig', user: { id: 'adm1', name: 'Admin', email: 'admin@matsya.app', role: 'SUPER_ADMIN' } };
+  vi.mocked(loginUser).mockResolvedValueOnce(adminResult);
+  const { result } = renderHook(() => useSession(), { wrapper });
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  await act(() => result.current.signIn({ contact: 'admin@matsya.app', password: 'pw', remember: false }));
+  expect(result.current.user?.role).toBe('admin');
+  expect(result.current.locationReady).toBe(true);
+  expect(fetchSavedLocation).not.toHaveBeenCalled();
+});

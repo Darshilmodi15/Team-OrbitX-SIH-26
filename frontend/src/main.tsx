@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./index.css";
 import App from "./App";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { installChunkPreloadRecovery } from "./lib/chunk-recovery";
+
+installChunkPreloadRecovery();
 
 const queryClient = new QueryClient({
   defaultOptions: {

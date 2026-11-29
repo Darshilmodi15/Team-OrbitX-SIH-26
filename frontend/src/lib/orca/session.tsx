@@ -50,6 +50,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [location, setLocationState] = useState<LocationInfo | null>(null);
   const [ready, setReady] = useState(() => !readToken());
   const userId = user?.id;
+  const userRole = user?.role;
 
   const retrySession = useCallback(() => {
     setSessionError(false);
@@ -106,7 +107,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; setAuthFailureHandler(null); };
   }, [clearSession, retryVersion]);
   useEffect(() => {
-    if (!userId || !token) return;
+    if (!userId || !token || userRole === "admin") return;
     const version = ++locationVersion.current;
     let cancelled = false;
     let didError = false;
@@ -123,7 +124,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!cancelled && !didError && version === locationVersion.current) setLocationReady(true);
     });
     return () => { cancelled = true; };
-  }, [userId, token, retryVersion]);
+  }, [userId, userRole, token, retryVersion]);
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== SESSION_TOKEN_KEY) return;
@@ -162,8 +163,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSessionError(false);
     authVersion.current++;
     locationVersion.current++;
-    setLocationReady(false);
     const next = mapUser(result.user);
+    setReady(true);
+    setLocationReady(next.role === "admin");
     try {
       localStorage.removeItem("orca.auth.token");
       localStorage.removeItem("orca.user");
@@ -200,7 +202,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     }
   }, [token]);
-  const value = useMemo(() => ({ sessionExpired, user, token, location, ready, sessionError, retrySession, locationReady, signIn, signInGoogle, register, signOut, setLocation, setVesselClass }), [sessionExpired, user, token, location, ready, sessionError, retrySession, locationReady, signIn, signInGoogle, register, signOut, setLocation, setVesselClass]);
+  const effectiveLocationReady = userRole === "admin" ? true : locationReady;
+  const value = useMemo(() => ({ sessionExpired, user, token, location, ready, sessionError, retrySession, locationReady: effectiveLocationReady, signIn, signInGoogle, register, signOut, setLocation, setVesselClass }), [sessionExpired, user, token, location, ready, sessionError, retrySession, effectiveLocationReady, signIn, signInGoogle, register, signOut, setLocation, setVesselClass]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 export function useSession() { const ctx = useContext(SessionContext); if (!ctx) throw new Error("useSession must be used inside SessionProvider"); return ctx; }

@@ -11,7 +11,7 @@
  */
 
 import { recordNetworkSample } from '@/lib/orca/connectivity';
-const PRODUCTION_API_BASE_URL = 'https://orca-backend-ycue.onrender.com';
+const PRODUCTION_API_BASE_URL = 'https://api.matsya.app';
 
 function getApiBaseUrl(): string {
   const configuredUrl = (import.meta.env.VITE_API_BASE_URL || '').trim();
