@@ -50,7 +50,9 @@ function RoleRoute({ roles, children }: { roles: Array<"user" | "government" | "
   if (sessionError) return <ServiceState retry={retrySession} />;
   if (!ready) return <RouteFallback />;
   if (!user) return <Navigate to="/login" state={{ from: pathname }} replace />;
-  return roles.includes(user.role) ? children : <Navigate to="/dashboard" replace />;
+  if (roles.includes(user.role)) return children;
+  const fallback = user.role === "admin" ? "/admin" : user.role === "government" ? "/officer" : "/dashboard";
+  return <Navigate to={fallback} replace />;
 }
 
 function OperationsRedirect() {

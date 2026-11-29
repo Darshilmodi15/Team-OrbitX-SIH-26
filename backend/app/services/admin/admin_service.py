@@ -25,6 +25,78 @@ START_TIME = time.time()
 class AdminService:
     """Core Admin Diagnostics and Historical Comparison Service."""
 
+    def get_admin_overview(self) -> Dict[str, Any]:
+        """Return live non-secret platform counts for the Matsya Admin Portal."""
+        from app.db.models import GovernmentAlert, SOSRequest, User
+        from app.db.session import get_db_context
+        from app.services.email import is_email_configured
+
+        total_users = verified_emails = unverified_emails = unverified_phones = 0
+        officer_count = admin_count = active_sos_count = active_announcements = 0
+        try:
+            with get_db_context() as db:
+                total_users = db.query(User).filter(User.is_active.is_(True)).count()
+                verified_emails = (
+                    db.query(User)
+                    .filter(User.is_active.is_(True), User.email_verified.is_(True))
+                    .count()
+                )
+                unverified_emails = (
+                    db.query(User)
+                    .filter(User.is_active.is_(True), User.email_verified.is_(False))
+                    .count()
+                )
+                unverified_phones = (
+                    db.query(User)
+                    .filter(
+                        User.is_active.is_(True),
+                        User.mobile_number.isnot(None),
+                        User.phone_verified.is_(False),
+                    )
+                    .count()
+                )
+                officer_count = (
+                    db.query(User)
+                    .filter(User.is_active.is_(True), User.role == "GOVERNMENT")
+                    .count()
+                )
+                admin_count = (
+                    db.query(User)
+                    .filter(User.is_active.is_(True), User.role == "SUPER_ADMIN")
+                    .count()
+                )
+                active_sos_count = db.query(SOSRequest).filter(SOSRequest.status != "RESOLVED").count()
+                active_announcements = (
+                    db.query(GovernmentAlert)
+                    .filter(
+                        GovernmentAlert.is_active.is_(True),
+                        ~GovernmentAlert.id.like("GOV-ANN-2026-%"),
+                    )
+                    .count()
+                )
+        except Exception as exc:
+            logger.warning("Admin overview query failed: %s", type(exc).__name__)
+            from fastapi import HTTPException
+            raise HTTPException(status_code=503, detail="ADMIN_STORAGE_UNAVAILABLE") from exc
+
+        push_configured = bool(
+            os.getenv("VAPID_PUBLIC_KEY", "").strip() and os.getenv("VAPID_PRIVATE_KEY", "").strip()
+        )
+        return {
+            "portal": "admin",
+            "authorized_role": "SUPER_ADMIN",
+            "total_users": total_users,
+            "verified_email_users": verified_emails,
+            "unverified_email_users": unverified_emails,
+            "unverified_phone_users": unverified_phones,
+            "officer_count": officer_count,
+            "admin_count": admin_count,
+            "active_sos_count": active_sos_count,
+            "active_announcements_count": active_announcements,
+            "email_provider_configured": is_email_configured(),
+            "push_configured": push_configured,
+        }
+
     def get_system_health(self) -> SystemHealthStatus:
         """Collects non-secret, low-cost health signals without inventing provider success."""
         uptime = time.time() - START_TIME
@@ -61,6 +133,28 @@ class AdminService:
             ]
         ]
         services.append(ServiceEndpointHealth(service_id="database", service_name="Database storage", status=db_status, latency_ms=db_latency, last_checked=checked, last_successful_response=checked if db_status == "HEALTHY" else None, last_error_summary=db_error, provider="SQL database", real_data_arriving=db_status == "HEALTHY", data_mode="live" if db_status == "HEALTHY" else "unavailable"))
+        from app.services.email import ResendEmailTransport, SMTPEmailTransport, get_email_transport
+        email_transport = get_email_transport()
+        email_configured = not isinstance(email_transport, type(None)) and isinstance(email_transport, (ResendEmailTransport, SMTPEmailTransport))
+        email_provider = (
+            "Resend" if isinstance(email_transport, ResendEmailTransport)
+            else "SMTP" if isinstance(email_transport, SMTPEmailTransport)
+            else "Unconfigured"
+        )
+        services.append(
+            ServiceEndpointHealth(
+                service_id="email_delivery",
+                service_name="Email OTP & reset delivery",
+                status="HEALTHY" if email_configured else "UNKNOWN",
+                latency_ms=None,
+                last_checked=checked,
+                last_successful_response=checked if email_configured else None,
+                last_error_summary=None if email_configured else "NOT_YET_VERIFIED",
+                provider=email_provider,
+                real_data_arriving=email_configured,
+                data_mode="live" if email_configured else "unavailable",
+            )
+        )
         return SystemHealthStatus(
             overall_status="HEALTHY" if all(service.status == "HEALTHY" for service in services) else "DEGRADED",
             uptime_seconds=round(uptime, 1),

@@ -8,10 +8,17 @@ import { useSession } from "@/lib/orca/session";
 import { useI18n, type TKey } from "@/lib/orca/i18n";
 import {
   fetchActiveSos,
-  fetchAdminUsers,
-  fetchSystemHealth,
+  fetchGovernmentAnnouncements,
+  publishGovernmentAnnouncement,
   updateSOSStatus,
 } from "@/services/api";
+import {
+  fetchAdminOverview,
+  fetchAdminUsers,
+  fetchOfficerOverview,
+  fetchSystemHealth,
+  updateUserRole,
+} from "@/services/portal-api";
 
 type Service = {
   service_name: string;
@@ -38,46 +45,117 @@ type SosIncident = {
   recorded_telemetry?: Record<string, any>;
 };
 
+type Announcement = {
+  id: string;
+  title: string;
+  issuing_authority: string;
+  state_or_national: string;
+  publish_date: string;
+  summary: string;
+  category: string;
+  is_urgent?: boolean;
+};
+
+const ANNOUNCEMENT_CATEGORIES = [
+  "General Fisheries Advisory",
+  "Monsoon Fishing Ban",
+  "Cyclone & Storm Surge Warning",
+  "Maritime Security & IMBL",
+  "PMMSY Welfare & Subsidies",
+] as const;
+
 export default function OperationsPage() {
   const { user, location } = useSession();
   const { t, lang } = useI18n();
+  const [overview, setOverview] = useState<Record<string, any> | null>(null);
   const [health, setHealth] = useState<any>(null);
   const [users, setUsers] = useState<any[] | null>(null);
   const [sos, setSos] = useState<SosIncident[] | null>(null);
+  const [announcements, setAnnouncements] = useState<Announcement[] | null>(null);
+  const [accessDenied, setAccessDenied] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"ALL" | "RECEIVED" | "RESPONDING">("ALL");
   const [updatingSosId, setUpdatingSosId] = useState<string | null>(null);
+  const [updatingRoleUserId, setUpdatingRoleUserId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [revision, setRevision] = useState(0);
+
+  // Officer/Admin advisory publisher state
+  const [advisoryForm, setAdvisoryForm] = useState({
+    title: "",
+    issuing_authority: "State Directorate of Fisheries",
+    state_or_national: user?.operationalRegion || "National",
+    category: "General Fisheries Advisory",
+    summary: "",
+    full_text: "",
+    is_urgent: false,
+  });
+  const [publishingAdvisory, setPublishingAdvisory] = useState(false);
+
   const admin = user?.role === "admin";
+  const officer = user?.role === "government";
 
   useEffect(() => {
     let cancelled = false;
-    const run = (key: string, request: Promise<any>, receive: (value: any) => void) =>
-      request
+    const isForbidden = (err: unknown) =>
+      Boolean(
+        err &&
+          typeof err === "object" &&
+          "status" in err &&
+          ((err as { status?: number }).status === 401 ||
+            (err as { status?: number }).status === 403),
+      );
+
+    const run = (
+      key: string,
+      request: Promise<any> | undefined,
+      receive: (value: any) => void,
+      enforceGate = false,
+    ) => {
+      if (!request) return Promise.resolve();
+      return request
         .then((value) => {
           if (!cancelled) {
             setErrors((previous) => previous.filter((item) => item !== key));
             receive(value);
           }
         })
-        .catch(() => {
-          if (!cancelled) {
-            setErrors((previous) => (previous.includes(key) ? previous : [...previous, key]));
+        .catch((err) => {
+          if (cancelled) return;
+          if (enforceGate && isForbidden(err)) {
+            setAccessDenied(true);
+            setHealth(null);
+            setUsers(null);
+            setSos(null);
+            setOverview(null);
+            return;
           }
+          setErrors((previous) => (previous.includes(key) ? previous : [...previous, key]));
         });
-    void run("ops.sos", fetchActiveSos(), setSos);
+    };
+
     if (admin) {
-      void run("ops.health", fetchSystemHealth(), setHealth);
-      void run("ops.accounts", fetchAdminUsers(), setUsers);
+      void run("ops.system", fetchAdminOverview(), setOverview, true);
+      void run("ops.health", fetchSystemHealth(), setHealth, true);
+      void run("ops.accounts", fetchAdminUsers(), setUsers, true);
+      void run("ops.sos", fetchActiveSos(), setSos);
+      void run("ops.announcements", fetchGovernmentAnnouncements(), setAnnouncements);
+    } else if (officer) {
+      void run("ops.overview", fetchOfficerOverview(), setOverview, true);
+      void run("ops.sos", fetchActiveSos(), setSos, true);
+      void run("ops.announcements", fetchGovernmentAnnouncements(), setAnnouncements);
     }
+
     return () => {
       cancelled = true;
     };
-  }, [admin, user?.id, revision]);
+  }, [admin, officer, user?.id, revision]);
+
+  const effectiveAccessDenied = accessDenied || (!admin && !officer);
 
   useEffect(() => {
-    if (!user?.id) return;
+    if (!user?.id || effectiveAccessDenied) return;
     let cancelled = false;
     const refreshSos = () => {
       fetchActiveSos()
@@ -100,11 +178,12 @@ export default function OperationsPage() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [user?.id, effectiveAccessDenied]);
 
   async function handleStatusChange(sosId: string, nextStatus: "RESPONDING" | "RESOLVED") {
     setUpdatingSosId(sosId);
     setActionError(null);
+    setActionNotice(null);
     try {
       const updated = await updateSOSStatus(sosId, nextStatus);
       setSos((prev) => {
@@ -120,6 +199,60 @@ export default function OperationsPage() {
       setActionError("Failed to update SOS status. Please retry.");
     } finally {
       setUpdatingSosId(null);
+    }
+  }
+
+  async function handleRoleChange(userId: string, nextRole: string) {
+    setUpdatingRoleUserId(userId);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const updated = await updateUserRole(userId, nextRole);
+      setUsers((prev) =>
+        prev ? prev.map((u) => (u.id === userId ? { ...u, ...updated, role: updated.role || nextRole } : u)) : prev,
+      );
+      setActionNotice(`Updated role for ${updated?.name || "account"} to ${updated?.role || nextRole}.`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to update account role.");
+    } finally {
+      setUpdatingRoleUserId(null);
+    }
+  }
+
+  async function handlePublishAdvisory(e: React.FormEvent) {
+    e.preventDefault();
+    setActionError(null);
+    setActionNotice(null);
+    if (advisoryForm.title.trim().length < 5) {
+      setActionError("Advisory title must be at least 5 characters.");
+      return;
+    }
+    if (advisoryForm.summary.trim().length < 10) {
+      setActionError("Advisory summary must be at least 10 characters.");
+      return;
+    }
+    if (advisoryForm.full_text.trim().length < 20) {
+      setActionError("Full circular text must be at least 20 characters.");
+      return;
+    }
+    setPublishingAdvisory(true);
+    try {
+      const created = await publishGovernmentAnnouncement({
+        title: advisoryForm.title.trim(),
+        issuing_authority: advisoryForm.issuing_authority.trim() || "State Directorate of Fisheries",
+        state_or_national: advisoryForm.state_or_national.trim() || "National",
+        category: advisoryForm.category,
+        summary: advisoryForm.summary.trim(),
+        full_text: advisoryForm.full_text.trim(),
+        is_urgent: advisoryForm.is_urgent,
+      });
+      setAnnouncements((prev) => [created, ...(prev || [])]);
+      setAdvisoryForm((prev) => ({ ...prev, title: "", summary: "", full_text: "", is_urgent: false }));
+      setActionNotice(`Published official advisory: ${created?.title || advisoryForm.title.trim()}`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to publish official advisory.");
+    } finally {
+      setPublishingAdvisory(false);
     }
   }
 
@@ -141,24 +274,36 @@ export default function OperationsPage() {
     return Number.isFinite(ts) ? new Date(ts).toLocaleString(lang) : t("chat.unavailable");
   };
 
-  const metric = (label: TKey, value: ReactNode) => (
+  const metric = (label: TKey, value: ReactNode, subtext?: string) => (
     <div className="rounded-xl border border-border bg-card p-5">
       <p className="text-sm text-muted-foreground">{t(label)}</p>
       <p className="mt-2 text-2xl font-bold">{value ?? t("chat.unavailable")}</p>
+      {subtext && <p className="mt-1 text-xs text-muted-foreground">{subtext}</p>}
     </div>
   );
 
-  const userRoleKey = (role?: string): TKey => {
-    const r = String(role || "").toLowerCase();
-    return r === "super_admin" || r === "admin"
-      ? "ops.admin"
-      : r === "government"
-        ? "ops.officer"
-        : "ops.users";
-  };
-
   const visibleSos =
     sos?.filter((item) => statusFilter === "ALL" || item.status === statusFilter) ?? null;
+
+  if (effectiveAccessDenied) {
+    return (
+      <AppShell>
+        <SEO title="Access Denied | Matsya" description="Restricted portal access." />
+        <section role="alert" className="mx-auto max-w-lg rounded-xl border border-rose-500/40 bg-rose-500/5 p-6 space-y-3">
+          <h1 className="text-xl font-bold text-foreground">Access denied (403)</h1>
+          <p className="text-sm text-muted-foreground">
+            Your account does not have backend authorization to view this Matsya operational portal.
+          </p>
+          <Link
+            to="/dashboard"
+            className="inline-flex min-h-10 items-center rounded-md border border-border bg-card px-4 text-sm font-semibold text-foreground hover:bg-muted"
+          >
+            Return to dashboard
+          </Link>
+        </section>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell>
@@ -176,9 +321,13 @@ export default function OperationsPage() {
             <h1 className="text-3xl font-bold">{t(admin ? "ops.system" : "ops.overview")}</h1>
           </div>
           <button
-            className="rounded-md border border-border px-4 py-2"
+            className="rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
             onClick={() => {
               setErrors([]);
+              setActionError(null);
+              setActionNotice(null);
+              setAccessDenied(false);
+              setOverview(null);
               setHealth(null);
               setUsers(null);
               setSos(null);
@@ -190,18 +339,26 @@ export default function OperationsPage() {
         </div>
 
         {!admin && (
-          <div className="rounded-xl border border-border p-4">
+          <div className="rounded-xl border border-border bg-card p-4 space-y-2">
             <h2 className="font-semibold">{t("ops.region")}</h2>
-            <p>{user?.operationalRegion || location?.label || t("chat.unavailable")}</p>
-            <Link className="text-teal-400 underline" to="/location">
-              {t("loc.manual")}
-            </Link>
+            <p>{user?.operationalRegion || overview?.operational_region || location?.label || t("chat.unavailable")}</p>
+            <div className="flex flex-wrap gap-4 text-sm">
+              <Link className="text-teal-600 dark:text-teal-400 underline" to="/location">
+                {t("loc.manual")}
+              </Link>
+              <Link className="text-teal-600 dark:text-teal-400 underline" to="/map">
+                {t("nav.map")}
+              </Link>
+              <Link className="text-teal-600 dark:text-teal-400 underline" to="/alerts">
+                {t("nav.alerts")}
+              </Link>
+            </div>
           </div>
         )}
 
         {errors.map((key) => (
           <p role="alert" key={key} className="rounded-xl border border-red-500/40 p-4 text-red-400">
-            {t(key as TKey)}: {t("state.liveUnavailable")}
+            {key === "ops.announcements" ? "Official advisories" : t(key as TKey)}: {t("state.liveUnavailable")}
           </p>
         ))}
 
@@ -211,13 +368,32 @@ export default function OperationsPage() {
           </p>
         )}
 
-        <div className={admin ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3" : "grid gap-4"}>
+        {actionNotice && (
+          <p role="status" className="rounded-xl border border-teal-500/40 bg-teal-500/10 p-4 text-sm text-teal-600 dark:text-teal-300">
+            {actionNotice}
+          </p>
+        )}
+
+        <div className={admin ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3" : "grid gap-4 sm:grid-cols-2"}>
           {metric("ops.sos", sos?.length)}
-          {admin && (
+          {admin ? (
             <>
-              {metric("ops.users", health?.registered_users_count)}
+              {metric(
+                "ops.users",
+                health?.registered_users_count ?? overview?.total_users,
+                typeof overview?.verified_email_users === "number"
+                  ? `${overview.verified_email_users} verified email · ${overview.unverified_email_users ?? 0} pending`
+                  : undefined,
+              )}
               {metric("ops.system", health ? state(health.overall_status) : undefined)}
             </>
+          ) : (
+            <div className="rounded-xl border border-border bg-card p-5">
+              <p className="text-sm text-muted-foreground">Published official advisories</p>
+              <p className="mt-2 text-2xl font-bold">
+                {announcements?.length ?? overview?.active_announcements_count ?? t("chat.unavailable")}
+              </p>
+            </div>
           )}
         </div>
 
@@ -279,18 +455,41 @@ export default function OperationsPage() {
                 <tbody>
                   {users.map((u) => (
                     <tr className="border-t border-border" key={u.id}>
-                      <td className="p-4">{u.name}</td>
-                      <td className="p-4">{t(userRoleKey(u.role))}</td>
+                      <td className="p-4">
+                        <div className="font-medium text-foreground">{u.name}</div>
+                        {u.vessel_class && (
+                          <div className="text-[11px] text-muted-foreground">
+                            Vessel: {u.vessel_class.replaceAll("_", " ")}
+                          </div>
+                        )}
+                      </td>
+                      <td className="p-4">
+                        <select
+                          aria-label={`Role for ${u.name}`}
+                          value={u.role}
+                          disabled={updatingRoleUserId === u.id}
+                          onChange={(e) => void handleRoleChange(u.id, e.target.value)}
+                          className="h-9 max-w-full min-w-0 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground disabled:opacity-50"
+                        >
+                          <option value="USER">Fisher (USER)</option>
+                          <option value="GOVERNMENT">Officer (GOVERNMENT)</option>
+                          <option value="SUPER_ADMIN">Admin (SUPER_ADMIN)</option>
+                        </select>
+                      </td>
                       <td className="p-4">
                         <div className="space-y-1">
                           {u.email && (
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span>{u.email}</span>
-                              {u.email_verified === false && (
+                              {u.email_verified === true ? (
+                                <span className="rounded-full border border-teal-500/40 bg-teal-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-teal-600 dark:text-teal-300">
+                                  Verified
+                                </span>
+                              ) : u.email_verified === false ? (
                                 <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
                                   Not verified
                                 </span>
-                              )}
+                              ) : null}
                             </div>
                           )}
                           {u.mobile_number && (
@@ -370,6 +569,115 @@ export default function OperationsPage() {
             </div>
           </section>
         )}
+
+        {/* Officer & Admin Official Advisory Publishing */}
+        <section className="rounded-xl border border-border bg-card p-5 space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Publish Official Coastal Advisory</h2>
+            <p className="text-xs text-muted-foreground">
+              Issued circulars appear immediately in Matsya Alerts for fishers in the selected coastal state or nationwide.
+            </p>
+          </div>
+          <form onSubmit={handlePublishAdvisory} className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1 text-xs">
+                <span className="font-medium text-foreground">Advisory title</span>
+                <input
+                  value={advisoryForm.title}
+                  onChange={(e) => setAdvisoryForm((f) => ({ ...f, title: e.target.value }))}
+                  placeholder="e.g. High Swell Caution for Saurashtra Coast"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span className="font-medium text-foreground">State or national jurisdiction</span>
+                <input
+                  value={advisoryForm.state_or_national}
+                  onChange={(e) => setAdvisoryForm((f) => ({ ...f, state_or_national: e.target.value }))}
+                  placeholder="National or Gujarat"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span className="font-medium text-foreground">Issuing authority</span>
+                <input
+                  value={advisoryForm.issuing_authority}
+                  onChange={(e) => setAdvisoryForm((f) => ({ ...f, issuing_authority: e.target.value }))}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span className="font-medium text-foreground">Category</span>
+                <select
+                  value={advisoryForm.category}
+                  onChange={(e) => setAdvisoryForm((f) => ({ ...f, category: e.target.value }))}
+                  className="flex h-10 w-full max-w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+                >
+                  {ANNOUNCEMENT_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label className="block space-y-1 text-xs">
+              <span className="font-medium text-foreground">Summary</span>
+              <input
+                value={advisoryForm.summary}
+                onChange={(e) => setAdvisoryForm((f) => ({ ...f, summary: e.target.value }))}
+                placeholder="Short summary for coastal fishers (min 10 chars)"
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              />
+            </label>
+            <label className="block space-y-1 text-xs">
+              <span className="font-medium text-foreground">Full advisory text</span>
+              <textarea
+                rows={3}
+                value={advisoryForm.full_text}
+                onChange={(e) => setAdvisoryForm((f) => ({ ...f, full_text: e.target.value }))}
+                placeholder="Complete advisory details, dates, and safety instructions (min 20 chars)"
+                className="w-full rounded-md border border-input bg-background p-3 text-sm"
+              />
+            </label>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="inline-flex items-center gap-2 text-xs text-foreground">
+                <input
+                  type="checkbox"
+                  checked={advisoryForm.is_urgent}
+                  onChange={(e) => setAdvisoryForm((f) => ({ ...f, is_urgent: e.target.checked }))}
+                />
+                Mark as urgent safety alert
+              </label>
+              <button
+                type="submit"
+                disabled={publishingAdvisory}
+                className="min-h-10 rounded-md bg-secondary px-4 text-xs font-semibold text-secondary-foreground hover:brightness-110 disabled:opacity-50"
+              >
+                {publishingAdvisory ? "Publishing..." : "Publish Advisory"}
+              </button>
+            </div>
+          </form>
+
+          {announcements && announcements.length > 0 && (
+            <div className="border-t border-border pt-4 space-y-2">
+              <h3 className="text-sm font-semibold text-foreground">Active Published Advisories</h3>
+              <ul className="divide-y divide-border rounded-lg border border-border">
+                {announcements.slice(0, 5).map((item) => (
+                  <li key={item.id} className="p-3 text-xs space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong className="text-foreground">{item.title}</strong>
+                      <span className="text-muted-foreground">
+                        {item.state_or_national} · {item.publish_date}
+                      </span>
+                    </div>
+                    <p className="text-muted-foreground">{item.summary}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
 
         {!admin && (
           <section className="rounded-xl border border-border p-5">

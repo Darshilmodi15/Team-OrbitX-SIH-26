@@ -886,36 +886,9 @@ export async function fetchGovernmentDocuments() {
 }
 
 /* ==========================================================================
-   Super Admin & Historical Marine Comparison APIs
+   Historical Marine Comparison APIs
+   (Admin & Officer portal APIs live in ./portal-api.ts to stay out of the public entry bundle.)
    ========================================================================== */
-
-export async function fetchSystemHealth() {
-  const response = await apiFetch(`/api/admin/system-health`);
-  if (!response.ok) {
-    throw new Error('Failed to fetch system health');
-  }
-  return await response.json();
-}
-
-export async function fetchAdminUsers() {
-  const response = await apiFetch(`/api/admin/users`);
-  if (!response.ok) {
-    throw new Error('Failed to fetch user list');
-  }
-  return await response.json();
-}
-
-export async function updateUserRole(userId: string, role: string) {
-  const response = await apiFetch(`/api/admin/users/${userId}/role`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ role }),
-  });
-  if (!response.ok) {
-    throw new Error('Failed to update user role');
-  }
-  return await response.json();
-}
 
 export async function fetchHistoricalComparison(lat: number, lon: number, periodHours: number = 24) {
   const response = await fetch(
@@ -994,9 +967,6 @@ export default {
   fetchGovernmentAnnouncementDetails,
   publishGovernmentAnnouncement,
   fetchGovernmentDocuments,
-  fetchSystemHealth,
-  fetchAdminUsers,
-  updateUserRole,
   fetchHistoricalComparison,
   getHazardAlerts,
 };

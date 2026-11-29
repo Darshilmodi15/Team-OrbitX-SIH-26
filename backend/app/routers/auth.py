@@ -196,7 +196,9 @@ def login_user(request: LoginRequest, req: Request, background_tasks: Background
     Unverified email accounts are required to verify via OTP before receiving a session token.
     """
     client_ip = get_client_ip(req)
-    rate_limiter.check("auth_login", client_ip, limit=30, window_seconds=60)
+    ident_key = _email_rate_key(request.email_or_phone)
+    rate_limiter.check("auth_login", client_ip, limit=20, window_seconds=300)
+    rate_limiter.check("auth_login_account", ident_key, limit=10, window_seconds=300)
     try:
         profile, token = auth_service.login(
             request.email_or_phone,
@@ -220,7 +222,54 @@ def login_user(request: LoginRequest, req: Request, background_tasks: Background
             background=background_tasks,
         )
     except ValueError as err:
+        rate_limiter.check("auth_login_failed", f"{client_ip}:{ident_key}", limit=5, window_seconds=900)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(err))
+
+
+@router.post("/portal-login", response_model=AuthResponse)
+def portal_login(request: LoginRequest, req: Request, background_tasks: BackgroundTasks):
+    """
+    Strictly rate-limited login endpoint for Matsya Admin (/admin) and Officer (/officer) portals.
+    Rejects non-privileged USER accounts with 403.
+    """
+    client_ip = get_client_ip(req)
+    ident_key = _email_rate_key(request.email_or_phone)
+    rate_limiter.check("auth_portal_login_ip", client_ip, limit=5, window_seconds=900)
+    rate_limiter.check("auth_portal_login_account", ident_key, limit=5, window_seconds=900)
+    try:
+        profile, token = auth_service.login(
+            request.email_or_phone,
+            request.password,
+            user_agent=req.headers.get("user-agent", "")[:512],
+            ip_address=client_ip,
+            background_tasks=background_tasks,
+        )
+    except EmailVerificationRequiredError as err:
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={
+                "detail": {
+                    "code": "EMAIL_VERIFICATION_REQUIRED",
+                    "email": err.email,
+                    "resend_cooldown_seconds": err.resend_cooldown_seconds,
+                    "message": err.message,
+                }
+            },
+            background=background_tasks,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(err))
+
+    if profile.role not in (UserRole.GOVERNMENT, UserRole.SUPER_ADMIN):
+        # Revoke the just-created session immediately so ordinary users never get a portal token
+        payload = decode_token(token)
+        if payload and payload.get("jti"):
+            revoke_sessions(profile.id, payload["jti"])
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Portal access requires an officer or administrator account.",
+        )
+    return AuthResponse(access_token=token, user=profile)
 
 
 @router.post("/google", response_model=AuthResponse)

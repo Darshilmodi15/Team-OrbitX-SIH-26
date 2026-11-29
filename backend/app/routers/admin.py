@@ -1,7 +1,7 @@
 """
-Super Admin Diagnostics, User Fleet Management, and Historical Marine REST Router for ORCA.
+Super Admin Diagnostics, User Fleet Management, and Historical Marine REST Router for Matsya (powered by ORCA).
 """
-from typing import List, Optional
+from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict
 
@@ -20,6 +20,13 @@ class UpdateRoleRequest(BaseModel):
     role: UserRole
 
 
+@router.get("/api/admin/overview")
+def get_admin_overview(_user: UserProfile = Depends(require_roles(UserRole.SUPER_ADMIN))) -> Dict[str, Any]:
+    """Backend-enforced SUPER_ADMIN portal gate and live summary counts."""
+    rate_limiter.check("admin-overview", _user.id, limit=60)
+    return admin_service.get_admin_overview()
+
+
 @router.get("/api/admin/system-health", response_model=SystemHealthStatus)
 def get_system_health(_user: UserProfile = Depends(require_roles(UserRole.SUPER_ADMIN))):
     """
@@ -34,6 +41,7 @@ def get_all_registered_users(_user: UserProfile = Depends(require_roles(UserRole
     """
     Returns list of all registered vessel owners, fishermen, and officers.
     """
+    rate_limiter.check("admin-users", _user.id, limit=60)
     return auth_service.list_all_users()
 
 
@@ -42,6 +50,7 @@ def update_user_role(user_id: str, request: UpdateRoleRequest, _user: UserProfil
     """
     Elevates or changes a user account role (USER -> GOVERNMENT -> SUPER_ADMIN).
     """
+    rate_limiter.check("admin-role-patch", _user.id, limit=20)
     try:
         updated = auth_service.update_role_safely(user_id, request.role)
     except ValueError as exc:
