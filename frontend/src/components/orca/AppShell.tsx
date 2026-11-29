@@ -14,6 +14,8 @@ import { LanguageMenu } from "./LanguageMenu";
 import { AppearanceMenu } from "./AppearanceMenu";
 import { Footer } from "@/components/Footer";
 import { useI18n } from "@/lib/orca/i18n";
+import { useOptionalLiveLocation } from "@/lib/orca/live-location";
+import { formatAccuracyMeters, formatPreciseCoords } from "@/lib/orca/location-share";
 import { useSession } from "@/lib/orca/session";
 import { cn } from "@/lib/utils";
 
@@ -26,8 +28,9 @@ const NAV = [
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const { user, location } = useSession();
+  const live = useOptionalLiveLocation();
   const { pathname } = useLocation();
   const [locationNotice, setLocationNotice] = useState(false);
   const checkLocation = (event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -93,6 +96,42 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link to="/location" className="shrink-0 font-bold text-teal-400 hover:text-teal-300 underline-offset-2 hover:underline">
                 {t("loc.change")}
               </Link>
+            </div>
+          </div>
+        )}
+        {live?.isLiveSharing && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="border-t border-emerald-500/40 bg-emerald-500/15 text-emerald-950 dark:text-emerald-100"
+          >
+            <div className="orca-container flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 font-bold">
+                  <span className="size-2 animate-pulse rounded-full bg-emerald-500" aria-hidden />
+                  Sharing live until you stop
+                </span>
+                {live.liveFix && (
+                  <span className="font-mono text-[11px] opacity-90">
+                    {formatPreciseCoords(live.liveFix.lat, live.liveFix.lon)}
+                    {formatAccuracyMeters(live.liveFix.accuracyM)
+                      ? ` (${formatAccuracyMeters(live.liveFix.accuracyM)})`
+                      : ""}
+                  </span>
+                )}
+                {live.liveExpiresAt && (
+                  <span className="text-[11px] opacity-80">
+                    · Expires {new Date(live.liveExpiresAt).toLocaleTimeString(lang)}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => void live.stopLiveSharing()}
+                className="min-h-8 shrink-0 cursor-pointer rounded-md border border-emerald-600/50 bg-background px-2.5 text-xs font-bold text-emerald-800 transition hover:bg-muted dark:text-emerald-200"
+              >
+                Stop sharing
+              </button>
             </div>
           </div>
         )}

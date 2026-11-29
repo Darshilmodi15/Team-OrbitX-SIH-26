@@ -7,18 +7,22 @@ import {
   Crosshair,
   ExternalLink,
   Gauge,
+  Info,
   MapPin,
   MessageCircle,
   MessageSquare,
+  Navigation,
   PhoneCall,
   Radio,
   RefreshCw,
   Share2,
+  Square,
 } from "lucide-react";
 import { AppShell } from "@/components/orca/AppShell";
 import EmergencySOSModal from "@/components/EmergencySOSModal";
 import { SEO } from "@/components/SEO";
 import { useI18n } from "@/lib/orca/i18n";
+import { useOptionalLiveLocation } from "@/lib/orca/live-location";
 import { useSession } from "@/lib/orca/session";
 import { getEmergencyServices } from "@/lib/orca/reference";
 import { incidentCopy } from "@/lib/orca/incident-copy";
@@ -49,15 +53,20 @@ type EmergencyTarget = {
 export default function ServicesPage() {
   const { lang, t } = useI18n();
   const { location } = useSession();
+  const live = useOptionalLiveLocation();
   const copy = incidentCopy(lang);
   const [shareState, setShareState] = useState<"idle" | "copied" | "shared">("idle");
   const [sosOpen, setSosOpen] = useState(false);
   const [emergencyCoords, setEmergencyCoords] = useState<EmergencyTarget | null>(null);
-  const [gpsFix, setGpsFix] = useState<GpsFix | null>(null);
+  const [manualGpsFix, setManualGpsFix] = useState<GpsFix | null>(null);
   const [gpsBusy, setGpsBusy] = useState(false);
   const [gpsError, setGpsError] = useState<GeolocationErrorInfo | null>(null);
+  const [liveConsent, setLiveConsent] = useState(false);
+  const [liveDurationMinutes, setLiveDurationMinutes] = useState(120);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const mountedRef = useRef(true);
+
+  const gpsFix = (live?.isLiveSharing && live.liveFix) ? live.liveFix : manualGpsFix;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -90,7 +99,7 @@ export default function ServicesPage() {
     try {
       const fix = await requestHighAccuracyGpsFix(timeoutMs);
       if (!mountedRef.current) return null;
-      setGpsFix(fix);
+      setManualGpsFix(fix);
       setNowMs(Date.now());
       return fix;
     } catch (err) {
@@ -469,6 +478,123 @@ export default function ServicesPage() {
           </p>
         )}
       </section>
+
+      {/* Explicit-Consent Live Sharing Mode Card (C2) */}
+      {live && (
+        <section
+          aria-label="Live location sharing"
+          className="mt-4 rounded-md border border-border bg-card p-4 text-card-foreground shadow-xs"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+                <Navigation className="size-4 text-emerald-500" aria-hidden />
+                <span>Live location sharing</span>
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Continuously records your GPS track with automatic expiry while this screen stays open.
+              </p>
+            </div>
+            {live.isLiveSharing && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                <span className="size-2 animate-pulse rounded-full bg-emerald-500" aria-hidden />
+                Active
+              </span>
+            )}
+          </div>
+
+          {live.isLiveSharing ? (
+            <div className="mt-3 space-y-3 rounded-md border border-emerald-500/40 bg-emerald-500/10 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-emerald-900 dark:text-emerald-100">
+                    Sharing live until you stop
+                  </p>
+                  <p className="mt-0.5 text-xs text-emerald-800/90 dark:text-emerald-200/90">
+                    {live.livePointCount} point{live.livePointCount === 1 ? "" : "s"} recorded
+                    {live.liveExpiresAt
+                      ? ` · Auto-expires at ${new Date(live.liveExpiresAt).toLocaleTimeString(lang)}`
+                      : ""}
+                    {live.lastSyncedAt
+                      ? ` · Last synced ${new Date(live.lastSyncedAt).toLocaleTimeString(lang)}`
+                      : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void live.stopLiveSharing()}
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md bg-destructive px-3 text-xs font-bold text-white transition hover:brightness-110"
+                >
+                  <Square className="size-3.5 fill-current" aria-hidden />
+                  <span>Stop sharing</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-3 space-y-3">
+              <label className="flex cursor-pointer items-start gap-2.5 text-xs text-foreground">
+                <input
+                  type="checkbox"
+                  checked={liveConsent}
+                  onChange={(e) => setLiveConsent(e.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 rounded border-border accent-emerald-600"
+                />
+                <span>
+                  I explicitly consent to share my live GPS track with Matsya until I stop sharing or
+                  the expiry window ends.
+                </span>
+              </label>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span>Auto-expire after:</span>
+                  <select
+                    value={liveDurationMinutes}
+                    onChange={(e) => setLiveDurationMinutes(Number(e.target.value))}
+                    disabled={live.isStartingLive}
+                    className="min-h-10 rounded-md border border-input bg-background px-2.5 text-xs text-foreground"
+                  >
+                    <option value={30}>30 minutes</option>
+                    <option value={60}>1 hour</option>
+                    <option value={120}>2 hours</option>
+                    <option value={240}>4 hours</option>
+                  </select>
+                </label>
+
+                <button
+                  type="button"
+                  disabled={!liveConsent || live.isStartingLive}
+                  onClick={() =>
+                    void live.startLiveSharing({
+                      consentConfirmed: liveConsent,
+                      durationMinutes: liveDurationMinutes,
+                    })
+                  }
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md bg-emerald-600 px-4 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Navigation className="size-3.5" aria-hidden />
+                  <span>{live.isStartingLive ? t("loc.searching") : "Start live sharing"}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {live.liveError && (
+            <p role="alert" className="mt-3 rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-xs text-destructive">
+              {live.liveError}
+            </p>
+          )}
+
+          <div className="mt-3 flex items-start gap-2 rounded-md border border-border bg-muted/40 p-2.5 text-xs text-muted-foreground">
+            <Info className="mt-0.5 size-4 shrink-0 text-teal-500" aria-hidden />
+            <p>
+              <strong>Web browser limit:</strong> A website cannot track your phone when the screen is
+              locked or the browser is closed (especially on iPhone). Keep Matsya open and your screen
+              awake during live sharing; continuous background tracking at sea requires a native app.
+            </p>
+          </div>
+        </section>
+      )}
 
       {emergencyCoords && sosOpen && (
         <EmergencySOSModal

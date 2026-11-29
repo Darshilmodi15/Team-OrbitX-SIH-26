@@ -11,7 +11,8 @@
         "src/lib/orca/i18n.tsx",
         "src/lib/orca/theme.tsx",
         "src/lib/orca/session.tsx",
-        "src/lib/orca/snapshot.tsx"
+        "src/lib/orca/snapshot.tsx",
+        "src/lib/orca/live-location.tsx"
       ],
       "rules": {
         "react/only-export-components": "off"

@@ -69,6 +69,7 @@ class User(Base):
     sos_requests = relationship("SOSRequest", back_populates="user", cascade="all, delete-orphan")
     audit_logs = relationship("AuditLog", back_populates="user")
     email_verification_otps = relationship("EmailVerificationOTP", back_populates="user", cascade="all, delete-orphan")
+    live_location_tracks = relationship("LiveLocationTrack", back_populates="user", cascade="all, delete-orphan")
 
 
 class UserLocation(Base):
@@ -88,6 +89,31 @@ class UserLocation(Base):
     updated_at = Column(DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False)
 
     user = relationship("User", back_populates="locations")
+
+
+class LiveLocationTrack(Base):
+    """Explicit-consent live GPS sharing track points with automatic expiry."""
+    __tablename__ = "live_location_tracks"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    session_id = Column(String(36), nullable=False, index=True)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    accuracy_m = Column(Float, nullable=True)
+    speed_mps = Column(Float, nullable=True)
+    heading_deg = Column(Float, nullable=True)
+    recorded_at = Column(DateTime(timezone=True), default=func.now(), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    is_active = Column(Boolean, default=True, nullable=False, index=True)
+    stopped_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=func.now(), nullable=False, index=True)
+
+    user = relationship("User", back_populates="live_location_tracks")
+
+    __table_args__ = (
+        Index("ix_live_location_tracks_user_active", "user_id", "is_active", "expires_at"),
+    )
 
 
 class UserPreference(Base):
@@ -211,6 +237,10 @@ class SOSRequest(Base):
     emergency_nature = Column(String(100), default="Engine Failure / Adrift at Sea", nullable=False, index=True)
     notes = Column(Text, nullable=True)
     contact_phone = Column(String(50), nullable=True)
+    contact_phone_verified = Column(Boolean, default=False, nullable=False)
+    reporter_name = Column(String(255), nullable=True)
+    accuracy_m = Column(Float, nullable=True)
+    location_timestamp = Column(DateTime(timezone=True), nullable=True)
     status = Column(String(50), default="ACTIVE_BEACON_DISPATCHED", nullable=False, index=True)
     assigned_mrcc = Column(String(255), nullable=False)
     mayday_message = Column(Text, nullable=False)

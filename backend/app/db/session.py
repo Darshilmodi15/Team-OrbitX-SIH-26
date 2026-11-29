@@ -172,4 +172,17 @@ def init_db() -> None:
                 conn.execute(text("ALTER TABLE users ADD COLUMN phone_verified BOOLEAN NOT NULL DEFAULT 0"))
     except Exception as exc:
         logger.warning("Column verification note on users: %s", type(exc).__name__)
+    try:
+        sos_cols = {col["name"] for col in inspect(engine).get_columns("sos_requests")}
+        with engine.begin() as conn:
+            if "accuracy_m" not in sos_cols:
+                conn.execute(text("ALTER TABLE sos_requests ADD COLUMN accuracy_m FLOAT"))
+            if "reporter_name" not in sos_cols:
+                conn.execute(text("ALTER TABLE sos_requests ADD COLUMN reporter_name VARCHAR(255)"))
+            if "location_timestamp" not in sos_cols:
+                conn.execute(text("ALTER TABLE sos_requests ADD COLUMN location_timestamp DATETIME"))
+            if "contact_phone_verified" not in sos_cols:
+                conn.execute(text("ALTER TABLE sos_requests ADD COLUMN contact_phone_verified BOOLEAN NOT NULL DEFAULT 0"))
+    except Exception as exc:
+        logger.warning("Column verification note on sos_requests: %s", type(exc).__name__)
     logger.info("Initialized database schema and tables.")

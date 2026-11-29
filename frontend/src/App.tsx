@@ -4,6 +4,7 @@ import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 import { I18nProvider } from "@/lib/orca/i18n";
 import { SessionProvider, useSession } from "@/lib/orca/session";
+import { LiveLocationProvider } from "@/lib/orca/live-location";
 import { MarineSnapshotProvider } from "@/lib/orca/snapshot";
 import { ThemeProvider } from "@/lib/orca/theme";
 import { CookieBanner } from "./components/CookieBanner";
@@ -88,6 +89,7 @@ export default function App() {
     <ThemeProvider>
         <I18nProvider>
           <SessionProvider>
+          <LiveLocationProvider>
           <MarineSnapshotProvider>
             <BrowserRouter>
               <RouteAnalyticsListener />
@@ -122,6 +124,7 @@ export default function App() {
             </BrowserRouter>
             <ConsentedAnalytics />
           </MarineSnapshotProvider>
+          </LiveLocationProvider>
           </SessionProvider>
         </I18nProvider>
     </ThemeProvider>

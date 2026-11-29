@@ -982,6 +982,89 @@ export async function saveSelectedLocation(lat: number, lon: number, accuracy_m?
   return response.json();
 }
 
+export interface LiveLocationPointDTO {
+  lat: number;
+  lon: number;
+  accuracy_m?: number | null;
+  speed_mps?: number | null;
+  heading_deg?: number | null;
+  recorded_at: string;
+}
+
+export interface LiveLocationSessionDTO {
+  is_active: boolean;
+  session_id?: string | null;
+  expires_at?: string | null;
+  point_count: number;
+  latest_point?: LiveLocationPointDTO | null;
+  trail: LiveLocationPointDTO[];
+}
+
+export async function startLiveLocation(payload: {
+  consent_confirmed: boolean;
+  lat: number;
+  lon: number;
+  accuracy_m?: number | null;
+  speed_mps?: number | null;
+  heading_deg?: number | null;
+  recorded_at?: string;
+  duration_minutes?: number;
+}): Promise<LiveLocationSessionDTO> {
+  const response = await apiFetch('/api/location/live/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw Object.assign(new Error(formatApiDetail(err.detail, 'LIVE_START_FAILED')), {
+      status: response.status,
+      code: err.detail,
+    });
+  }
+  return response.json();
+}
+
+export async function updateLiveLocation(payload: {
+  session_id: string;
+  lat: number;
+  lon: number;
+  accuracy_m?: number | null;
+  speed_mps?: number | null;
+  heading_deg?: number | null;
+  recorded_at?: string;
+}): Promise<LiveLocationSessionDTO> {
+  const response = await apiFetch('/api/location/live/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw Object.assign(new Error(formatApiDetail(err.detail, 'LIVE_UPDATE_FAILED')), {
+      status: response.status,
+      code: err.detail,
+    });
+  }
+  return response.json();
+}
+
+export async function stopLiveLocation(session_id?: string): Promise<{ stopped: boolean; stopped_at: string }> {
+  const response = await apiFetch('/api/location/live/stop', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(session_id ? { session_id } : {}),
+  });
+  if (!response.ok) throw new Error('LIVE_STOP_FAILED');
+  return response.json();
+}
+
+export async function fetchCurrentLiveLocation(): Promise<LiveLocationSessionDTO> {
+  const response = await apiFetch('/api/location/live/current');
+  if (!response.ok) throw new Error('LIVE_FETCH_FAILED');
+  return response.json();
+}
+
 export async function updateSOSDetails(id: string, notes: string) {
   const response = await apiFetch(`/api/emergency/sos/${encodeURIComponent(id)}/details`, {method:"PATCH", headers:{"Content-Type":"application/json"}, body: JSON.stringify({notes})});
   if (!response.ok) throw new Error("SOS_DETAILS_UNAVAILABLE");
