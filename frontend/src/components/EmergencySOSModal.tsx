@@ -234,7 +234,7 @@ export default function EmergencySOSModal({
             {record.mayday_message && (
               <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
                 <p className="text-xs font-semibold">{copy.transcript}</p>
-                <pre className="whitespace-pre-wrap text-xs">{record.mayday_message}</pre>
+                <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-words text-xs">{record.mayday_message}</pre>
                 <button
                   type="button"
                   onClick={copyMayday}

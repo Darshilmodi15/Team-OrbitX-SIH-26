@@ -119,7 +119,7 @@ export function IncidentCard({ incident: s, onStatusChange, updating = false }: 
         <details>
           <summary className="min-h-11 cursor-pointer py-3">{copy.transcript}</summary>
           <div className="space-y-2">
-            <pre className="whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 text-xs">
+            <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 p-3 text-xs">
               {s.mayday_message}
             </pre>
             <button

@@ -26,11 +26,11 @@ function Metric({
   const sources = (Array.isArray(provenance) ? provenance : [provenance]).filter((source): source is FieldSource => !!source);
   return <div className="min-w-0 rounded-md border border-border bg-card p-3 shadow-xs text-xs">
     <div className="flex items-center justify-between gap-2">
-      <span><Icon className="inline size-4 mr-2 text-secondary"/>{label}</span>
-      <button aria-label={`About ${label}`} onClick={()=>setOpen(true)} className="min-h-9 min-w-9 rounded-full border text-sm">ⓘ</button>
+      <span className="min-w-0 break-words"><Icon className="inline size-4 mr-2 text-secondary"/>{label}</span>
+      <button aria-label={`About ${label}`} onClick={()=>setOpen(true)} className="min-h-9 min-w-9 shrink-0 rounded-full border text-sm">ⓘ</button>
     </div>
-    <strong className="mt-1 block text-base">{value}</strong>
-    <p className="mt-1 text-muted-foreground">{sources.some(s=>s.cache_status === "simulated") ? "Illustrative Dataset" : "Forecast"} · {[...new Set(sources.map(source=>source.source))].join(" · ") || "Source unavailable"}</p>
+    <strong className="mt-1 block break-words text-base">{value}</strong>
+    <p className="mt-1 break-words text-muted-foreground">{sources.some(s=>s.cache_status === "simulated") ? "Illustrative Dataset" : "Forecast"} · {[...new Set(sources.map(source=>source.source))].join(" · ") || "Source unavailable"}</p>
     {open && <dialog ref={dialog} onClose={()=>setOpen(false)} className="m-auto max-h-[85dvh] w-[min(92vw,28rem)] overflow-y-auto rounded-xl border border-border bg-card p-5 text-foreground shadow-xl backdrop:bg-black/60">
       <div className="flex items-start justify-between gap-4"><h3 className="text-lg font-semibold">{label}</h3><button className="min-h-10 min-w-10 rounded border" aria-label="Close information" onClick={()=>dialog.current?.close()}>×</button></div>
       <p className="my-3 text-sm">{info ? metricInfo[info] : "This value is supplied with the snapshot. Missing measurements are shown as a dash."}</p>

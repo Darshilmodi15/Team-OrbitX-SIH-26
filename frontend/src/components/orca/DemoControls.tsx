@@ -30,14 +30,15 @@ export function DemoControls() {
     } catch {setError("Could not select the demonstration location. Please retry.");}
     finally {setBusy(false);}
   }
-  return <section className="rounded-xl border border-amber-500/50 bg-card p-3 text-sm">
-    <label className="flex flex-wrap items-center gap-3">Demonstration controls
-      <select className="rounded border bg-background p-2" value={demoScenario} disabled={busy} onChange={e=>void select(e.target.value)}>
+  return <section className="min-w-0 max-w-full rounded-xl border border-amber-500/50 bg-card p-3 text-sm">
+    <label className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+      <span className="font-medium">Demonstration controls</span>
+      <select className="w-full min-w-0 max-w-full truncate rounded border border-input bg-background p-2 text-xs sm:w-auto sm:text-sm" value={demoScenario} disabled={busy} onChange={e=>void select(e.target.value)}>
         <option value="">Real provider data only</option>
         {Object.entries(data).map(([id,scenario])=><option key={id} value={id}>{scenario.name} · allow illustrative fallback</option>)}
       </select>
     </label>
-    <p className="mt-2 text-xs text-muted-foreground">Real data is preferred. Selecting a scenario allows a labelled illustrative dataset when the live snapshot is incomplete.</p>
-    {error && <p role="alert">{error}</p>}
+    <p className="mt-2 break-words text-xs text-muted-foreground">Real data is preferred. Selecting a scenario allows a labelled illustrative dataset when the live snapshot is incomplete.</p>
+    {error && <p role="alert" className="mt-1 break-words text-xs text-destructive">{error}</p>}
   </section>;
 }

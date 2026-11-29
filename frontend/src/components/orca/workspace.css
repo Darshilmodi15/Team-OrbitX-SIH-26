@@ -616,6 +616,8 @@
   border: 1px solid var(--ws-line);
   border-radius: 18px;
   overflow: hidden;
+  max-width: 100%;
+  min-width: 0;
 }
 .map-toolbar {
   display: flex;
@@ -1542,6 +1544,19 @@
   border: 2px solid #ffffff;
   transform: rotate(45deg);
   box-shadow: 0 1px 6px rgba(124, 58, 237, 0.55);
+}
+@media (max-width: 480px) {
+  .chat-suggestions {
+    grid-template-columns: 1fr;
+  }
+  .map-mode {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .map-toolbar-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
 }
 .orca-popup {
   display: flex;

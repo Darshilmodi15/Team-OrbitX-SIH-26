@@ -472,8 +472,9 @@
     max-height: none;
   }
   .public-nav {
-    gap: 8px;
+    gap: 6px;
     padding: 8px 10px;
+    min-width: 0;
   }
   .public-overview {
     display: none;
@@ -481,24 +482,42 @@
   .public-nav .public-brand {
     font-size: 0.9375rem;
     gap: 5px;
+    min-width: 0;
+    overflow: hidden;
   }
   .public-brand svg {
-    width: 25px;
+    width: 24px;
+    flex-shrink: 0;
   }
   .public-signin {
-    padding: 9px 12px;
+    padding: 8px 10px;
+    gap: 6px;
     font-size: 0.75rem;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .public-hero-word {
-    font-size: 20vw;
+    font-size: clamp(3rem, 17vw, 4.75rem);
+    max-width: 100%;
+    overflow-wrap: anywhere;
     margin-top: 30px;
     letter-spacing: -0.04em;
   }
   .public-hero h1 {
-    font-size: 2.8125rem;
+    font-size: clamp(2.125rem, 10vw, 2.8125rem);
   }
   .public-hero-bottom {
     margin-top: auto;
+    gap: 24px;
+    min-width: 0;
+  }
+  .public-hero-bottom > div {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .public-primary {
+    max-width: 100%;
+    gap: 18px;
   }
   .public-description {
     font-size: 0.875rem;
@@ -511,7 +530,8 @@
     padding: 60px 22px;
   }
   .public-feature-grid {
-    gap: 18px;
+    grid-template-columns: 1fr;
+    gap: 16px;
     margin-top: 32px;
   }
   .public-feature-grid article {

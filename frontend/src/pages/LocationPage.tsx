@@ -261,9 +261,9 @@ export default function LocationPage() {
         </div>
         <details className="rounded-lg border border-border p-3">
         <summary className="cursor-pointer text-sm font-semibold">{copy.coordinates}</summary>
-        <form onSubmit={enterCoordinates} className="flex flex-wrap items-end gap-2">
-          <label className="text-sm">Latitude (°)<input className="block min-h-11 w-36 rounded-md border p-2" aria-label="Latitude" inputMode="decimal" type="number" step="any" min={-90} max={90} required value={latitude} onChange={e => setLatitude(e.target.value)} /></label>
-          <label className="text-sm">Longitude (°)<input className="block min-h-11 w-36 rounded-md border p-2" aria-label="Longitude" inputMode="decimal" type="number" step="any" min={-180} max={180} required value={longitude} onChange={e => setLongitude(e.target.value)} /></label>
+        <form onSubmit={enterCoordinates} className="mt-2 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-end">
+          <label className="min-w-0 text-sm">Latitude (°)<input className="block min-h-11 w-full rounded-md border p-2 sm:w-36" aria-label="Latitude" inputMode="decimal" type="number" step="any" min={-90} max={90} required value={latitude} onChange={e => setLatitude(e.target.value)} /></label>
+          <label className="min-w-0 text-sm">Longitude (°)<input className="block min-h-11 w-full rounded-md border p-2 sm:w-36" aria-label="Longitude" inputMode="decimal" type="number" step="any" min={-180} max={180} required value={longitude} onChange={e => setLongitude(e.target.value)} /></label>
           <button className="min-h-11 rounded-md border px-3" type="submit" disabled={busy}>{t("loc.manual")}</button>
         </form>
         </details>

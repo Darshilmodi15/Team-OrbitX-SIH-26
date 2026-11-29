@@ -14,12 +14,12 @@ export const Footer: React.FC<FooterProps> = () => {
 
   return (
     <footer className="w-full px-4 py-3 bg-card/90 backdrop-blur-sm border-t border-border text-[11px] text-muted-foreground flex flex-col sm:flex-row items-center justify-between gap-2 select-none">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-center gap-2 text-center">
         <span className="font-semibold text-foreground">{appName}</span>
         <span>·</span>
         <span>{t("footer.rights")}</span>
       </div>
-      <div className="flex flex-wrap justify-center items-center gap-3">
+      <div className="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <Link to="/privacy" className="hover:text-foreground transition-colors">{t("footer.privacy")}</Link>
         <span>·</span>
         <Link to="/terms" className="hover:text-foreground transition-colors">{t("footer.terms")}</Link>

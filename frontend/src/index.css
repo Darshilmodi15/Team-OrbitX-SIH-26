@@ -187,7 +187,6 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
-    overflow-x: hidden;
     text-rendering: optimizeLegibility;
   }
 
@@ -210,6 +209,7 @@
   select {
     background-color: var(--color-card);
     color: var(--color-foreground);
+    max-width: 100%;
   }
 
   input::placeholder,

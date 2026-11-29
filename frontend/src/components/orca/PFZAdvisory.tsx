@@ -75,7 +75,7 @@ export function PFZAdvisory({ showPoints = false, selectedSector: controlledSect
       {publication.data?.status === "published" && <p className="mt-2 text-xs">{copy.issued}: {publication.data.forecast_date} · {copy.valid}: {publication.data.valid_upto_date}</p>}
     </div>
     {/* Sector Selector */}
-    <div className="flex flex-wrap items-center gap-2 pt-1 pb-1">
+    <div className="flex min-w-0 flex-wrap items-center gap-2 pt-1 pb-1">
       <label htmlFor={selectId} className="text-xs font-medium text-muted-foreground">
         {copy.sector}:
       </label>
@@ -83,7 +83,7 @@ export function PFZAdvisory({ showPoints = false, selectedSector: controlledSect
         id={selectId}
         value={selectedSector}
         onChange={(e) => setSelectedSector(e.target.value)}
-        className="min-h-9 rounded-md border border-border bg-background px-2.5 py-1 text-xs"
+        className="min-h-9 w-full min-w-0 max-w-full rounded-md border border-border bg-background px-2.5 py-1 text-xs sm:w-auto"
       >
         {sectors.map((s) => (
           <option key={s.id} value={s.id}>
