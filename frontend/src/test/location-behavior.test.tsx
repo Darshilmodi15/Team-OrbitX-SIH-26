@@ -118,3 +118,42 @@ it('has no demonstration port/weather presets and accepts island coordinates for
   fireEvent.click(screen.getByRole('button',{name:'Confirm this location'}));
   await waitFor(() => expect(saveSelectedLocation).toHaveBeenCalledWith(7,93.6,undefined));
 });
+
+it('selects Mumbai on click/tap without pressing Search even when input blurs with null relatedTarget (iOS/Android/Safari)', async () => {
+  vi.useFakeTimers();
+  vi.mocked(searchIndianPlaces).mockResolvedValueOnce([
+    { name: 'Mumbai', admin: 'Maharashtra', coords: { lat: 19.076, lon: 72.8777 } },
+    { name: 'Mumbra', admin: 'Maharashtra', coords: { lat: 19.175, lon: 73.022 } },
+  ]);
+  mount();
+  const input = screen.getByRole('combobox');
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: 'MUM' } });
+  await act(async () => vi.advanceTimersByTime(350));
+
+  const mumbaiBtn = screen.getByRole('button', { name: /Mumbai/i });
+  // Simulate mobile touch / Safari click: mousedown -> input blur (relatedTarget: null) -> click
+  fireEvent.mouseDown(mumbaiBtn);
+  fireEvent.blur(input, { relatedTarget: null });
+  expect(screen.getByRole('listbox')).toBeVisible();
+  fireEvent.click(mumbaiBtn);
+
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(input).toHaveValue('Mumbai, Maharashtra');
+  expect(screen.getByText('Mumbai, Maharashtra')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Confirm this location' })).toBeEnabled();
+  expect(screen.getByText('Select coastal test point')).toHaveAttribute('data-selected', 'true');
+});
+
+it('closes suggestions on outside pointerdown', async () => {
+  vi.useFakeTimers();
+  vi.mocked(searchIndianPlaces).mockResolvedValueOnce([
+    { name: 'Mumbai', admin: 'Maharashtra', coords: { lat: 19.076, lon: 72.8777 } },
+  ]);
+  mount();
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'MUM' } });
+  await act(async () => vi.advanceTimersByTime(350));
+  expect(screen.getByRole('listbox')).toBeVisible();
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByRole('listbox')).toBeNull();
+});

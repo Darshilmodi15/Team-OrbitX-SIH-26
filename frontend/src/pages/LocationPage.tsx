@@ -40,6 +40,7 @@ export default function LocationPage() {
   const [results, setResults] = useState<PlaceResult[]>([]);
   const abort = useRef<AbortController | null>(null);
   const manualLabelRef = useRef(false);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
   const [searchState, setSearchState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeResult, setActiveResult] = useState(-1);
@@ -51,6 +52,23 @@ export default function LocationPage() {
     setSearchOpen(false);
     setActiveResult(-1);
   }
+
+  // Close suggestions when tapping or clicking outside the search box (reliable on iOS & Android).
+  useEffect(() => {
+    if (!searchOpen) return;
+    function handleOutsidePointerDown(event: PointerEvent) {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target as Node)
+      ) {
+        abort.current?.abort();
+        setSearchOpen(false);
+        setActiveResult(-1);
+      }
+    }
+    document.addEventListener("pointerdown", handleOutsidePointerDown);
+    return () => document.removeEventListener("pointerdown", handleOutsidePointerDown);
+  }, [searchOpen]);
 
   const check = classifyLocation(coords);
   function choose(next: Coords) {
@@ -99,7 +117,7 @@ export default function LocationPage() {
   }
 
   useEffect(() => {
-    if (!searchOpen || query.trim().length < 3) return;
+    if (!searchOpen || query.trim().length < 3 || searchState !== "loading") return;
     const controller = new AbortController();
     abort.current = controller;
     const timer = window.setTimeout(async () => {
@@ -114,7 +132,7 @@ export default function LocationPage() {
       }
     }, 350);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [query, searchOpen, searchAttempt]);
+  }, [query, searchOpen, searchAttempt, searchState]);
 
   function selectResult(result: PlaceResult) {
     choose(result.coords);
@@ -181,12 +199,24 @@ export default function LocationPage() {
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)]">
         <section className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
         <label htmlFor="place-search" className="block text-sm font-semibold">{t("loc.search")}</label>
-        <div onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) closeSearch(); }}>
+        <div
+          ref={searchContainerRef}
+          onBlur={(event) => {
+            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) {
+              closeSearch();
+            }
+          }}
+        >
         <form onSubmit={(event) => { event.preventDefault(); if (query.trim().length >= 3) { abort.current?.abort(); setResults([]); setActiveResult(-1); setSearchState("loading"); setSearchOpen(true); setSearchAttempt(n => n + 1); } }} className="flex gap-2">
           <input
             id="place-search" value={query} disabled={busy} autoComplete="off"
             onChange={(event) => { abort.current?.abort(); const val = event.target.value; setQuery(val); setResults([]); setActiveResult(-1); const longEnough = val.trim().length >= 3; setSearchState(longEnough ? "loading" : "idle"); setSearchOpen(longEnough); }}
-            onFocus={() => { if (query.trim().length >= 3) { setSearchOpen(true); setSearchState("loading"); } }}
+            onFocus={() => {
+              if (query.trim().length >= 3) {
+                setSearchOpen(true);
+                if (!results.length && searchState !== "done") setSearchState("loading");
+              }
+            }}
             onKeyDown={(event) => {
               if (event.key === "Escape") { event.preventDefault(); closeSearch(); }
               if (searchOpen && results.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
@@ -203,7 +233,13 @@ export default function LocationPage() {
         {searchOpen && results.length > 0 && (
           <ul id="place-results" role="listbox" aria-label={t("loc.search")} className="mt-2 max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-card shadow-lg">
             {results.map((result, index) => <li key={`${result.name}-${result.coords.lat}-${result.coords.lon}`} id={`place-result-${index}`} role="option" aria-selected={activeResult === index}>
-              <button type="button" disabled={busy} onClick={() => selectResult(result)} className={`flex min-h-12 w-full flex-col items-start px-4 py-2 text-left text-foreground hover:bg-muted ${activeResult === index ? "bg-muted" : ""}`}>
+              <button
+                type="button"
+                disabled={busy}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => selectResult(result)}
+                className={`flex min-h-12 w-full cursor-pointer flex-col items-start px-4 py-2 text-left text-foreground hover:bg-muted ${activeResult === index ? "bg-muted" : ""}`}
+              >
                 <span className="text-sm font-semibold">{result.name}</span><span className="text-xs text-muted-foreground">{result.admin}</span>
               </button>
             </li>)}
