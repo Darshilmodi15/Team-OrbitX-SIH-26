@@ -400,6 +400,46 @@ export default function SettingsPage() {
       {/* User / Account Section */}
       <section className="mt-4 rounded-md border border-border bg-card p-4 shadow-xs">
         <h2 className="text-sm font-semibold text-foreground">{user?.name || user?.contact || t("auth.title")}</h2>
+        {user && (
+          <dl className="mt-2.5 space-y-1.5 text-xs">
+            {user.email && (
+              <div className="flex flex-wrap items-center gap-2">
+                <dt className="text-muted-foreground">{t("auth.email")}:</dt>
+                <dd className="flex flex-wrap items-center gap-1.5 font-medium text-foreground break-all">
+                  <span>{user.email}</span>
+                  <span
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                      user.emailVerified
+                        ? "border-teal-500/40 bg-teal-500/10 text-teal-600 dark:text-teal-300"
+                        : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+                    )}
+                  >
+                    {user.emailVerified ? "Verified" : "Not verified"}
+                  </span>
+                </dd>
+              </div>
+            )}
+            {user.mobileNumber && (
+              <div className="flex flex-wrap items-center gap-2">
+                <dt className="text-muted-foreground">{t("auth.mobile")}:</dt>
+                <dd className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                  <span>{user.mobileNumber}</span>
+                  <span
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                      user.phoneVerified
+                        ? "border-teal-500/40 bg-teal-500/10 text-teal-600 dark:text-teal-300"
+                        : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+                    )}
+                  >
+                    {user.phoneVerified ? "Verified" : "Not verified"}
+                  </span>
+                </dd>
+              </div>
+            )}
+          </dl>
+        )}
 
         <button
           className="mt-3 inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-border bg-card px-4 text-sm font-semibold text-foreground transition hover:bg-muted shadow-xs disabled:opacity-50"

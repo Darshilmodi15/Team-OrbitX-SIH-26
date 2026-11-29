@@ -6,7 +6,14 @@ import type { LocationInfo, OrcaUser, VesselClass } from "./types";
 const SESSION_TOKEN_KEY = "orca.auth.session";
 const VESSEL_CLASS_KEY = "orca.vessel_class";
 type Credentials = { contact: string; password: string; remember: boolean };
-type Registration = Credentials & { name: string; preferredLanguage?: string };
+type Registration = {
+  name: string;
+  email: string;
+  mobileNumber: string;
+  password: string;
+  remember: boolean;
+  preferredLanguage?: string;
+};
 export type RegisterOutcome =
   | { verificationRequired: true; email: string; resendCooldownSeconds: number; message: string }
   | { verificationRequired: false; user: OrcaUser };
@@ -205,18 +212,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
   const signIn = useCallback(async ({ contact, password, remember }: Credentials) => establish(await loginUser(contact, password), remember), [establish]);
   const signInGoogle = useCallback(async (credential: string, remember: boolean, language = "en") => establish(await loginGoogle(credential, language), remember), [establish]);
-  const register = useCallback(async ({ contact, password, remember, name, preferredLanguage }: Registration): Promise<RegisterOutcome> => {
-    const isEmail = contact.includes("@");
+  const register = useCallback(async ({ email, mobileNumber, password, remember, name, preferredLanguage }: Registration): Promise<RegisterOutcome> => {
     const result = await registerUser({
       name,
+      email,
+      mobile_number: mobileNumber,
       password,
       preferred_language: preferredLanguage || "en",
-      ...(isEmail ? { email: contact } : { mobile_number: contact }),
     });
     if (result?.verification_required || !result?.access_token) {
       return {
         verificationRequired: true,
-        email: result?.email || contact,
+        email: result?.email || email,
         resendCooldownSeconds: typeof result?.resend_cooldown_seconds === "number" ? result.resend_cooldown_seconds : 60,
         message: result?.message || "Enter the 6-digit verification code sent to your email.",
       };

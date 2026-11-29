@@ -66,6 +66,7 @@ class TestAdminEndpoints(unittest.TestCase):
         reg = self.client.post("/api/auth/register", json={
             "name": "Test Role Account",
             "email": "role_test_user@orca.marine",
+            "mobile_number": "+919844556677",
             "password": "Password123!",
             "role": "USER",
         }).json()

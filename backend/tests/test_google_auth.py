@@ -59,7 +59,16 @@ def test_google_transport_failure_is_not_invalid_credentials():
 
 
 def register(email):
-    response = TestClient(app).post("/api/auth/register", json={"name":"Existing Captain", "email":email, "password":"test-strong-password"})
+    from tests.auth_helpers import next_test_phone
+    response = TestClient(app).post(
+        "/api/auth/register",
+        json={
+            "name": "Existing Captain",
+            "email": email,
+            "mobile_number": next_test_phone(),
+            "password": "test-strong-password",
+        },
+    )
     assert response.status_code == 202
     return response.json()["user"]["id"]
 

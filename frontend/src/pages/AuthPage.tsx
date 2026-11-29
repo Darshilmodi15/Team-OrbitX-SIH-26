@@ -30,10 +30,16 @@ import {
   resendVerificationOtp,
   warmUpBackend,
 } from "@/services/api";
+import {
+  normalizePhoneNumber,
+  PHONE_CONSENT_TEXT,
+  PHONE_VALIDATION_MESSAGE,
+} from "@/lib/orca/phone";
 
 interface FieldErrors {
   name?: string;
-  contact?: string;
+  email?: string;
+  phone?: string;
   password?: string;
   confirm?: string;
   resetToken?: string;
@@ -46,9 +52,11 @@ export default function AuthPage() {
   const navigate = useNavigate();
   const { state } = useLocation();
   const [mode, setMode] = useState<"signin" | "register" | "verify" | "reset">("signin");
+  const [signInMethod, setSignInMethod] = useState<"email" | "phone">("email");
   const [form, setForm] = useState({
     name: "",
-    contact: "",
+    email: "",
+    phone: "",
     password: "",
     confirm: "",
     resetToken: "",
@@ -126,16 +134,38 @@ export default function AuthPage() {
 
   const validate = (): boolean => {
     const errors: FieldErrors = {};
-    const contact = form.contact.trim();
+    const email = form.email.trim();
+    const phone = form.phone.trim();
+    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
-    if (!contact) {
-      errors.contact = "Please enter your mobile number or email address.";
+    if (mode === "register") {
+      if (!form.name.trim()) {
+        errors.name = "Please enter your full name or vessel master name.";
+      }
+      if (!email) {
+        errors.email = "Email address is required.";
+      } else if (!validEmail) {
+        errors.email = "Enter a valid email address.";
+      }
+      if (!phone) {
+        errors.phone = "Mobile number is required.";
+      } else if (!normalizePhoneNumber(phone)) {
+        errors.phone = PHONE_VALIDATION_MESSAGE;
+      }
+      if (form.password !== form.confirm) {
+        errors.confirm = "Passwords do not match.";
+      }
+    } else if (signInMethod === "email") {
+      if (!email) {
+        errors.email = "Please enter your email address.";
+      } else if (!validEmail) {
+        errors.email = "Enter a valid email address.";
+      }
     } else {
-      const normalizedPhone = contact.includes("@") ? contact : contact.replace(/[\s()-]/g, "");
-      const validPhone = /^\+?\d{10,13}$/.test(normalizedPhone);
-      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
-      if (!validPhone && !validEmail) {
-        errors.contact = "Enter a valid mobile number or email address.";
+      if (!phone) {
+        errors.phone = "Please enter your mobile number.";
+      } else if (!normalizePhoneNumber(phone)) {
+        errors.phone = PHONE_VALIDATION_MESSAGE;
       }
     }
 
@@ -143,15 +173,6 @@ export default function AuthPage() {
       errors.password = "Password is required.";
     } else if (form.password.length < 6) {
       errors.password = "Password must be at least 6 characters in length.";
-    }
-
-    if (mode === "register") {
-      if (!form.name.trim()) {
-        errors.name = "Please enter your full name or vessel master name.";
-      }
-      if (form.password !== form.confirm) {
-        errors.confirm = "Passwords do not match.";
-      }
     }
 
     setFieldErrors(errors);
@@ -189,11 +210,12 @@ export default function AuthPage() {
     setSubmitStage("initial");
     setIsSubmitting(true);
     try {
-      const rawContact = form.contact.trim();
-      const contact = rawContact.includes("@") ? rawContact : rawContact.replace(/[\s()-]/g, "");
+      const cleanedEmail = form.email.trim().toLowerCase();
+      const normalizedPhone = normalizePhoneNumber(form.phone) || form.phone.trim();
       if (mode === "register") {
         const outcome = await register({
-          contact,
+          email: cleanedEmail,
+          mobileNumber: normalizedPhone,
           password: form.password,
           name: form.name.trim() || "Marine Fisher",
           preferredLanguage: lang || "en",
@@ -209,15 +231,16 @@ export default function AuthPage() {
           return;
         }
       } else {
+        const signInIdentifier = signInMethod === "email" ? cleanedEmail : normalizedPhone;
         await signIn({
-          contact,
+          contact: signInIdentifier,
           password: form.password,
           remember,
         });
       }
       trackEvent("user_auth_success", {
         mode,
-        contactType: contact.includes("@") ? "email" : "mobile_nmfd",
+        contactType: mode === "register" || signInMethod === "email" ? "email" : "mobile_nmfd",
       });
       navigate(resolvePostAuthTarget(state), { replace: true });
     } catch (err: unknown) {
@@ -227,7 +250,7 @@ export default function AuthPage() {
         (err as { code?: string }).code === "EMAIL_VERIFICATION_REQUIRED"
       ) {
         const typed = err as { email?: string; resendCooldownSeconds?: number; message?: string };
-        setPendingEmail(typed.email || form.contact.trim());
+        setPendingEmail(typed.email || form.email.trim().toLowerCase());
         setOtpCode("");
         setResendCountdown(typed.resendCooldownSeconds ?? 60);
         setVerifyNotice(
@@ -306,17 +329,17 @@ export default function AuthPage() {
     e.preventDefault();
     if (submittingRef.current) return;
     clearErrors();
-    const contact = form.contact.trim();
+    const email = form.email.trim();
     if (resetStep === "request") {
-      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
       if (!validEmail) {
-        setFieldErrors({ contact: "Password reset works by email. Enter the email on your account." });
+        setFieldErrors({ email: "Password reset works by email. Enter the email on your account." });
         return;
       }
       submittingRef.current = true;
       setIsSubmitting(true);
       try {
-        const res = await requestPasswordReset(contact);
+        const res = await requestPasswordReset(email);
         setResetStatus(res?.message || "If a matching account exists, password reset instructions have been sent to your email.");
         setResetStep("confirm");
       } catch (err: unknown) {
@@ -531,15 +554,15 @@ export default function AuthPage() {
                     id="reset-contact"
                     type="email"
                     autoComplete="email"
-                    value={form.contact}
-                    onChange={set("contact")}
+                    value={form.email}
+                    onChange={set("email")}
                     placeholder="e.g. fisher@example.com"
-                    aria-invalid={!!fieldErrors.contact}
+                    aria-invalid={!!fieldErrors.email}
                     className="flex h-11 w-full rounded-lg border border-input bg-background px-3.5 text-sm outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
                   />
-                  {fieldErrors.contact && (
+                  {fieldErrors.email && (
                     <p role="alert" className="text-xs text-rose-400">
-                      {fieldErrors.contact}
+                      {fieldErrors.email}
                     </p>
                   )}
                 </div>
@@ -699,40 +722,113 @@ export default function AuthPage() {
               </div>
             )}
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="contact"
-                className="text-xs font-semibold text-foreground flex items-center justify-between"
-              >
-                <span>
-                  {t("auth.mobile")} / {t("auth.email")}
-                </span>
-                {fieldErrors.contact && (
-                  <span className="text-[11px] font-normal text-rose-500 flex items-center gap-1">
-                    <AlertCircle className="size-3" />
-                    {fieldErrors.contact}
-                  </span>
+            {(mode === "register" || signInMethod === "email") && (
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="email"
+                    className="text-xs font-semibold text-foreground"
+                  >
+                    {t("auth.email")}
+                  </label>
+                  {mode === "signin" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSignInMethod("phone");
+                        setFieldErrors({});
+                        clearErrors();
+                      }}
+                      className="text-[11px] font-medium text-teal-600 dark:text-teal-400 underline-offset-2 hover:underline"
+                    >
+                      Sign in with mobile number
+                    </button>
+                  )}
+                </div>
+                {fieldErrors.email && (
+                  <p role="alert" className="text-[11px] font-normal text-rose-500 flex items-center gap-1">
+                    <AlertCircle className="size-3 shrink-0" />
+                    <span>{fieldErrors.email}</span>
+                  </p>
                 )}
-              </label>
-              <div className="relative">
-                <input
-                  id="contact"
-                  value={form.contact}
-                  onChange={set("contact")}
-                  inputMode="text"
-                  autoComplete="username"
-                  required
-                  placeholder="e.g. 9876543210 or fisher@example.com"
-                  aria-invalid={!!fieldErrors.contact}
-                  className={`flex h-11 w-full rounded-lg border bg-background px-3.5 pl-10 pr-11 text-sm outline-none transition-colors ${
-                    fieldErrors.contact
-                      ? "border-rose-500 bg-rose-500/5 focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
-                      : "border-input hover:border-slate-400 focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
-                  }`}
-                />
-                <Phone className="absolute left-3 top-3.5 size-4 text-muted-foreground pointer-events-none" />
+                <div className="relative">
+                  <input
+                    id="email"
+                    type="email"
+                    value={form.email}
+                    onChange={set("email")}
+                    inputMode="email"
+                    autoComplete={mode === "signin" ? "username" : "email"}
+                    required
+                    placeholder="e.g. fisher@example.com"
+                    aria-invalid={!!fieldErrors.email}
+                    className={`flex h-11 w-full rounded-lg border bg-background px-3.5 pl-10 text-sm outline-none transition-colors ${
+                      fieldErrors.email
+                        ? "border-rose-500 bg-rose-500/5 focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
+                        : "border-input hover:border-slate-400 focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
+                    }`}
+                  />
+                  <Mail className="absolute left-3 top-3.5 size-4 text-muted-foreground pointer-events-none" />
+                </div>
               </div>
-            </div>
+            )}
+
+            {(mode === "register" || signInMethod === "phone") && (
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="phone"
+                    className="text-xs font-semibold text-foreground"
+                  >
+                    {t("auth.mobile")}
+                  </label>
+                  {mode === "signin" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSignInMethod("email");
+                        setFieldErrors({});
+                        clearErrors();
+                      }}
+                      className="text-[11px] font-medium text-teal-600 dark:text-teal-400 underline-offset-2 hover:underline"
+                    >
+                      Sign in with email
+                    </button>
+                  )}
+                </div>
+                {fieldErrors.phone && (
+                  <p role="alert" className="text-[11px] font-normal text-rose-500 flex items-center gap-1">
+                    <AlertCircle className="size-3 shrink-0" />
+                    <span>{fieldErrors.phone}</span>
+                  </p>
+                )}
+                <div className="relative">
+                  <input
+                    id="phone"
+                    type="tel"
+                    value={form.phone}
+                    onChange={set("phone")}
+                    inputMode="tel"
+                    autoComplete="tel"
+                    required
+                    placeholder="+91 98765 43210"
+                    aria-invalid={!!fieldErrors.phone}
+                    aria-describedby={mode === "register" ? "phone-consent" : undefined}
+                    className={`flex h-11 w-full rounded-lg border bg-background px-3.5 pl-10 text-sm outline-none transition-colors ${
+                      fieldErrors.phone
+                        ? "border-rose-500 bg-rose-500/5 focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
+                        : "border-input hover:border-slate-400 focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
+                    }`}
+                  />
+                  <Phone className="absolute left-3 top-3.5 size-4 text-muted-foreground pointer-events-none" />
+                </div>
+                {mode === "register" && (
+                  <p id="phone-consent" className="text-[11px] leading-relaxed text-muted-foreground">
+                    {PHONE_CONSENT_TEXT}
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <label

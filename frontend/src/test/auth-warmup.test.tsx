@@ -58,7 +58,7 @@ describe("AuthPage server warm-up and staged progress (A2)", () => {
 
     expect(mocks.warmUpBackend).toHaveBeenCalledTimes(1);
 
-    fireEvent.change(screen.getByLabelText(/Mobile number \/ Email/i), {
+    fireEvent.change(screen.getByLabelText(/^Email$/i), {
       target: { value: "fisher@matsya.app" },
     });
     fireEvent.change(screen.getByLabelText(/^Password$/i), {

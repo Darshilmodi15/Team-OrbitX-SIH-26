@@ -51,16 +51,24 @@ class UserRepository:
     def get_by_phone(db: Session, phone: str) -> Optional[User]:
         if not phone:
             return None
-        return db.query(User).filter(User.mobile_number == phone.strip()).first()
+        from app.services.auth.phone import phone_lookup_variants
+
+        variants = phone_lookup_variants(phone)
+        if not variants:
+            return None
+        return db.query(User).filter(User.mobile_number.in_(variants)).first()
 
     @staticmethod
     def get_by_identifier(db: Session, identifier: str) -> Optional[User]:
-        """Looks up user by email, mobile number, or UUID."""
+        """Looks up user by email, normalized/raw mobile number, or UUID."""
+        from app.services.auth.phone import phone_lookup_variants
+
         ident = identifier.strip()
+        phone_variants = phone_lookup_variants(ident) if "@" not in ident else [ident]
         user = db.query(User).filter(
             or_(
                 func.lower(User.email) == ident.lower(),
-                User.mobile_number == ident,
+                User.mobile_number.in_(phone_variants),
                 User.id == ident,
             )
         ).first()

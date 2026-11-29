@@ -49,7 +49,12 @@ def test_fake_address_cannot_access_account_without_otp_and_otp_stored_hashed():
     ):
         reg = client.post(
             "/api/auth/register",
-            json={"name": "Fake Signup", "email": fake_email, "password": "FakePassword123!"},
+            json={
+                "name": "Fake Signup",
+                "email": fake_email,
+                "mobile_number": "+919866778899",
+                "password": "FakePassword123!",
+            },
         )
 
     assert reg.status_code == 202, reg.text
@@ -172,7 +177,12 @@ def test_otp_expiry_10_minutes_and_max_5_attempts_and_60s_cooldown():
     ):
         reg = client.post(
             "/api/auth/register",
-            json={"name": "Rules Fisher", "email": email, "password": "Password123!"},
+            json={
+                "name": "Rules Fisher",
+                "email": email,
+                "mobile_number": "+919877889900",
+                "password": "Password123!",
+            },
         )
         assert reg.status_code == 202
         first_otp = _extract_otp(sent[0][2])
@@ -289,7 +299,12 @@ def test_production_rejects_registration_when_email_delivery_unconfigured(monkey
     with patch("app.services.email.is_email_configured", return_value=False):
         res = client.post(
             "/api/auth/register",
-            json={"name": "Prod Fisher", "email": "prod-check@example.com", "password": "StrongPassword123!"},
+            json={
+                "name": "Prod Fisher",
+                "email": "prod-check@example.com",
+                "mobile_number": "+919888990011",
+                "password": "StrongPassword123!",
+            },
         )
     assert res.status_code == 503
     assert res.json()["detail"] == "EMAIL_VERIFICATION_DELIVERY_UNCONFIGURED"

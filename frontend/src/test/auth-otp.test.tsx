@@ -86,8 +86,11 @@ describe("AuthPage email OTP verification flow (B1)", () => {
     fireEvent.click(registerTab);
 
     fireEvent.change(screen.getByLabelText(/Full name/i), { target: { value: "Captain Patel" } });
-    fireEvent.change(screen.getByLabelText(/Mobile number \/ Email/i), {
+    fireEvent.change(screen.getByLabelText(/^Email$/i), {
       target: { value: "captain@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Mobile number$/i), {
+      target: { value: "+91 98765 43210" },
     });
     fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: "StrongPass123" } });
     fireEvent.change(screen.getByLabelText(/Confirm password/i), {
@@ -143,7 +146,7 @@ describe("AuthPage email OTP verification flow (B1)", () => {
 
     renderAuth();
 
-    fireEvent.change(screen.getByLabelText(/Mobile number \/ Email/i), {
+    fireEvent.change(screen.getByLabelText(/^Email$/i), {
       target: { value: "legacy@example.com" },
     });
     fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: "LegacyPass123" } });

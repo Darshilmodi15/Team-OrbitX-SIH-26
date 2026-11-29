@@ -34,10 +34,18 @@ class UserProfile(BaseModel):
     last_login: Optional[str] = Field(default=None, description="Last login timestamp")
 
 
+from app.services.auth.phone import normalize_phone_number
+
+
 class RegisterRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=255, description="Full user name")
     email: str = Field(..., min_length=5, max_length=255, description="Email address (verified via 6-digit OTP)")
-    mobile_number: Optional[str] = Field(default=None, max_length=24, description="Mobile number")
+    mobile_number: str = Field(
+        ...,
+        min_length=10,
+        max_length=24,
+        description="Mobile number (+91 with 10 digits or international E.164 format)",
+    )
     password: str = Field(..., min_length=6, max_length=72, description="Account password")
     preferred_language: str = Field(default="en", max_length=10, description="Default language code")
 
@@ -58,13 +66,10 @@ class RegisterRequest(BaseModel):
 
     @field_validator("mobile_number", mode="before")
     @classmethod
-    def _normalize_optional_contact(cls, v: Any) -> Optional[str]:
-        if v is None:
-            return None
-        if isinstance(v, str):
-            cleaned = v.strip()
-            return cleaned or None
-        return v
+    def _validate_and_normalize_mobile(cls, v: Any) -> str:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            raise ValueError("Mobile number is required.")
+        return normalize_phone_number(str(v))
 
     @field_validator("password")
     @classmethod

@@ -277,7 +277,31 @@ export default function OperationsPage() {
                     <tr className="border-t border-border" key={u.id}>
                       <td className="p-4">{u.name}</td>
                       <td className="p-4">{t(userRoleKey(u.role))}</td>
-                      <td className="p-4">{u.email || u.mobile_number || t("chat.unavailable")}</td>
+                      <td className="p-4">
+                        <div className="space-y-1">
+                          {u.email && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span>{u.email}</span>
+                              {u.email_verified === false && (
+                                <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                                  Not verified
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {u.mobile_number && (
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                              <span>{u.mobile_number}</span>
+                              {!u.phone_verified && (
+                                <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                                  Not verified
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {!u.email && !u.mobile_number && <span>{t("chat.unavailable")}</span>}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

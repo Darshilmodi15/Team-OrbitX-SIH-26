@@ -123,6 +123,7 @@ class TestAuthEndpoints(unittest.TestCase):
         payload = {
             "name": "Duplicate User",
             "email": "fisherman@matsya.app",  # already exists
+            "mobile_number": "+919822334455",
             "password": "password123",
         }
         res = self.client.post("/api/auth/register", json=payload)
@@ -135,6 +136,7 @@ class TestAuthEndpoints(unittest.TestCase):
         payload = {
             "name": "Role Escalation Test",
             "email": "role-escalation-test@orca.example",
+            "mobile_number": "+919833445566",
             "password": "safe-password-123",
             "role": "SUPER_ADMIN",
         }

@@ -17,6 +17,7 @@ type Incident = {
     emergency_nature?: string;
     vessel_name?: string;
     contact_phone?: string;
+    contact_phone_verified?: boolean;
   };
 };
 
@@ -83,8 +84,15 @@ export function IncidentCard({ incident: s, onStatusChange, updating = false }: 
       <p className="whitespace-pre-wrap break-words">{data?.notes || copy.noDescription}</p>
       {data?.vessel_name && <p>{data.vessel_name}</p>}
       {data?.contact_phone && (
-        <p>
-          {t("ops.contact")}: {data.contact_phone}
+        <p className="flex flex-wrap items-center gap-1.5">
+          <span>
+            {t("ops.contact")}: {data.contact_phone}
+          </span>
+          {data.contact_phone_verified !== true && (
+            <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+              Not verified
+            </span>
+          )}
         </p>
       )}
       <div className="border-t pt-2 text-sm text-muted-foreground">

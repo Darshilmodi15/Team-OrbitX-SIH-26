@@ -1,3 +1,4 @@
+import itertools
 import re
 import uuid
 from unittest.mock import patch
@@ -6,6 +7,12 @@ from app.db.models import User
 from app.db.session import get_db_context
 from app.models.user_models import UserRole
 from app.services.auth.auth_service import auth_service, create_token
+
+_PHONE_COUNTER = itertools.count(7000000001)
+
+
+def next_test_phone() -> str:
+    return f"+91{next(_PHONE_COUNTER)}"
 
 
 def register_and_verify(
@@ -24,6 +31,7 @@ def register_and_verify(
 
     Base.metadata.create_all(bind=engine)
     target_email = email or f"test-{uuid.uuid4()}@example.com"
+    target_phone = mobile_number or next_test_phone()
     captured: list[tuple[str, str, str]] = []
 
     class _CaptureEmail:
@@ -33,11 +41,10 @@ def register_and_verify(
     payload = {
         "name": name,
         "email": target_email,
+        "mobile_number": target_phone,
         "password": password,
         "preferred_language": preferred_language,
     }
-    if mobile_number is not None:
-        payload["mobile_number"] = mobile_number
 
     with (
         patch("app.services.email.is_email_configured", return_value=True),

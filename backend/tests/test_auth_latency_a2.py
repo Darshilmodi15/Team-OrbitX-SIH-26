@@ -50,7 +50,12 @@ def test_register_and_login_each_use_single_db_transaction(monkeypatch):
     t0 = time.perf_counter()
     with patch("app.services.email.get_email_transport", return_value=_CaptureEmail()):
         profile = svc.register(
-            RegisterRequest(name="Speed Test Fisher", email=email, password="password123")
+            RegisterRequest(
+                name="Speed Test Fisher",
+                email=email,
+                mobile_number="+919876500101",
+                password="password123",
+            )
         )
     reg_ms = (time.perf_counter() - t0) * 1000
     assert profile.email == email

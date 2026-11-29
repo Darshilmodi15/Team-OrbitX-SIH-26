@@ -210,7 +210,12 @@ def test_forgot_password_background_multipart_and_per_recipient_and_proxy_ip_lim
     user_email = f"reset-limit-{uuid.uuid4().hex[:8]}@example.com"
     reg = unauth.post(
         "/api/auth/register",
-        json={"name": "Captain Test", "email": user_email, "password": "InitialPassword!2026"},
+        json={
+            "name": "Captain Test",
+            "email": user_email,
+            "mobile_number": "+919855667788",
+            "password": "InitialPassword!2026",
+        },
     )
     assert reg.status_code == 202
 

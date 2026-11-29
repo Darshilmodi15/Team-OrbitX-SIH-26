@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.brand import APP_NAME, DEMO_ADMIN_EMAIL, DEMO_FISHERMAN_EMAIL, DEMO_OFFICER_EMAIL
 from app.models.user_models import RegisterRequest, UserProfile, UserRole
+from app.services.auth.phone import normalize_phone_number, phone_lookup_variants
 
 logger = logging.getLogger(__name__)
 
@@ -416,13 +417,14 @@ class AuthService:
         from sqlalchemy.exc import IntegrityError
 
         email_norm = req.email.strip().lower()
-        phone_norm = req.mobile_number.strip() if req.mobile_number else None
+        phone_norm = normalize_phone_number(req.mobile_number)
+        phone_variants = phone_lookup_variants(phone_norm)
 
         # Check uniqueness in-memory for non-production demo accounts
         if self._runtime_environment() not in {"production", "prod"}:
             if email_norm in self._lookup:
                 raise ValueError(f"Email '{email_norm}' is already registered.")
-            if phone_norm and phone_norm in self._lookup:
+            if any(variant in self._lookup for variant in phone_variants):
                 raise ValueError(f"Mobile number '{phone_norm}' is already registered.")
 
         self._ensure_verification_email_ready()
@@ -496,8 +498,8 @@ class AuthService:
 
         self._users[user_id] = user_data
         self._lookup[email_norm] = user_id
-        if phone_norm:
-            self._lookup[phone_norm] = user_id
+        for variant in phone_variants:
+            self._lookup[variant] = user_id
 
         return self._to_profile(user_data)
 
@@ -518,6 +520,7 @@ class AuthService:
         from sqlalchemy.orm import joinedload
         ident = email_or_phone.strip()
         key = ident.lower()
+        phone_variants = phone_lookup_variants(ident) if "@" not in ident else [ident]
         user_data: Optional[Dict[str, Any]] = None
         token: Optional[str] = None
         pending_verification: Optional[Tuple[str, int, Optional[str]]] = None
@@ -532,7 +535,7 @@ class AuthService:
                     .filter(
                         or_(
                             func.lower(User.email) == key,
-                            User.mobile_number == ident,
+                            User.mobile_number.in_(phone_variants),
                             User.id == ident,
                         )
                     )
@@ -600,6 +603,11 @@ class AuthService:
             # Development/test demo accounts may exist only in memory.
             if self._runtime_environment() not in {"production", "prod"}:
                 demo_uid = self._lookup.get(key) or self._lookup.get(ident)
+                if not demo_uid:
+                    for variant in phone_variants:
+                        demo_uid = self._lookup.get(variant)
+                        if demo_uid:
+                            break
                 if demo_uid and demo_uid.startswith("USR-DEMO-") and demo_uid in self._users:
                     demo_data = dict(self._users[demo_uid])
                     if not verify_password(password, demo_data["password_hash"], demo_data["password_salt"]):
