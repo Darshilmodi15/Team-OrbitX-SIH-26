@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/lib/orca/theme";
 const mocks = vi.hoisted(() => ({
   signIn: vi.fn(),
   register: vi.fn(),
+  verifyEmail: vi.fn(),
   signInGoogle: vi.fn(),
   warmUpBackend: vi.fn(),
 }));
@@ -15,6 +16,7 @@ vi.mock("@/lib/orca/session", () => ({
   useSession: () => ({
     signIn: mocks.signIn,
     register: mocks.register,
+    verifyEmail: mocks.verifyEmail,
     signInGoogle: mocks.signInGoogle,
   }),
 }));

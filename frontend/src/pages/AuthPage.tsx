@@ -9,6 +9,7 @@ import {
   EyeOff,
   Loader2,
   Lock,
+  Mail,
   User,
   Phone,
   ShieldCheck,
@@ -23,7 +24,12 @@ import { AppearanceMenu } from "@/components/orca/AppearanceMenu";
 import "@/components/orca/public-pages.css";
 import { SEO } from "@/components/SEO";
 import { trackEvent } from "@/lib/orca/analytics";
-import { confirmPasswordReset, requestPasswordReset, warmUpBackend } from "@/services/api";
+import {
+  confirmPasswordReset,
+  requestPasswordReset,
+  resendVerificationOtp,
+  warmUpBackend,
+} from "@/services/api";
 
 interface FieldErrors {
   name?: string;
@@ -31,14 +37,15 @@ interface FieldErrors {
   password?: string;
   confirm?: string;
   resetToken?: string;
+  otp?: string;
 }
 
 export default function AuthPage() {
   const { lang, t } = useI18n();
-  const { signIn, signInGoogle, register } = useSession();
+  const { signIn, signInGoogle, register, verifyEmail } = useSession();
   const navigate = useNavigate();
   const { state } = useLocation();
-  const [mode, setMode] = useState<"signin" | "register" | "reset">("signin");
+  const [mode, setMode] = useState<"signin" | "register" | "verify" | "reset">("signin");
   const [form, setForm] = useState({
     name: "",
     contact: "",
@@ -46,6 +53,11 @@ export default function AuthPage() {
     confirm: "",
     resetToken: "",
   });
+  const [pendingEmail, setPendingEmail] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [resendCountdown, setResendCountdown] = useState(0);
+  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  const [resendingOtp, setResendingOtp] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [googleError, setGoogleError] = useState<string | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -71,6 +83,14 @@ export default function AuthPage() {
       window.clearTimeout(t2);
     };
   }, [isSubmitting]);
+
+  useEffect(() => {
+    if (mode !== "verify" || resendCountdown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCountdown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [mode, resendCountdown]);
 
   const clearErrors = () => {
     setGoogleError(null);
@@ -172,13 +192,22 @@ export default function AuthPage() {
       const rawContact = form.contact.trim();
       const contact = rawContact.includes("@") ? rawContact : rawContact.replace(/[\s()-]/g, "");
       if (mode === "register") {
-        await register({
+        const outcome = await register({
           contact,
           password: form.password,
           name: form.name.trim() || "Marine Fisher",
           preferredLanguage: lang || "en",
           remember,
         });
+        if (outcome && typeof outcome === "object" && "verificationRequired" in outcome && outcome.verificationRequired) {
+          setPendingEmail(outcome.email);
+          setOtpCode("");
+          setResendCountdown(outcome.resendCooldownSeconds ?? 60);
+          setVerifyNotice(outcome.message || "Enter the 6-digit verification code sent to your email.");
+          setFieldErrors({});
+          setMode("verify");
+          return;
+        }
       } else {
         await signIn({
           contact,
@@ -192,6 +221,22 @@ export default function AuthPage() {
       });
       navigate(resolvePostAuthTarget(state), { replace: true });
     } catch (err: unknown) {
+      if (
+        err &&
+        typeof err === "object" &&
+        (err as { code?: string }).code === "EMAIL_VERIFICATION_REQUIRED"
+      ) {
+        const typed = err as { email?: string; resendCooldownSeconds?: number; message?: string };
+        setPendingEmail(typed.email || form.contact.trim());
+        setOtpCode("");
+        setResendCountdown(typed.resendCooldownSeconds ?? 60);
+        setVerifyNotice(
+          typed.message || "Please verify your email address with the 6-digit code sent to your inbox.",
+        );
+        setFieldErrors({});
+        setMode("verify");
+        return;
+      }
       const msg =
         err instanceof Error
           ? err.message
@@ -200,6 +245,60 @@ export default function AuthPage() {
     } finally {
       submittingRef.current = false;
       setIsSubmitting(false);
+    }
+  }
+
+  async function submitVerifyOtp(e: React.FormEvent) {
+    e.preventDefault();
+    if (submittingRef.current) return;
+    clearErrors();
+    const cleaned = otpCode.replace(/\D/g, "");
+    if (cleaned.length !== 6) {
+      setFieldErrors({ otp: "Enter the 6-digit verification code from your email." });
+      return;
+    }
+    submittingRef.current = true;
+    setSubmitStage("initial");
+    setIsSubmitting(true);
+    try {
+      await verifyEmail({ email: pendingEmail, code: cleaned, remember });
+      trackEvent("user_auth_success", { mode: "verify", contactType: "email" });
+      navigate(resolvePostAuthTarget(state), { replace: true });
+    } catch (err: unknown) {
+      setLoginError(
+        err instanceof Error ? err.message : "Could not verify your code. Please check and retry.",
+      );
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleResendOtp() {
+    if (resendingOtp || resendCountdown > 0 || !pendingEmail) return;
+    setResendingOtp(true);
+    setLoginError(null);
+    try {
+      const res = await resendVerificationOtp(pendingEmail);
+      setResendCountdown(
+        typeof res?.resend_cooldown_seconds === "number" ? res.resend_cooldown_seconds : 60,
+      );
+      setVerifyNotice(
+        res?.message || "A new 6-digit verification code has been sent to your email.",
+      );
+    } catch (err: unknown) {
+      const retryAfter =
+        err && typeof err === "object" && typeof (err as { retryAfterSeconds?: unknown }).retryAfterSeconds === "number"
+          ? (err as { retryAfterSeconds: number }).retryAfterSeconds
+          : null;
+      if (retryAfter && retryAfter > 0) {
+        setResendCountdown(retryAfter);
+      }
+      setLoginError(
+        err instanceof Error ? err.message : "Unable to resend verification code right now.",
+      );
+    } finally {
+      setResendingOtp(false);
     }
   }
 
@@ -304,10 +403,18 @@ export default function AuthPage() {
           </div>
 
           <h1 className="mt-6 text-2xl font-bold tracking-tight text-foreground">
-            {mode === "signin" ? t("auth.title") : mode === "register" ? t("auth.registerTitle") : "Reset your Matsya password"}
+            {mode === "signin"
+              ? t("auth.title")
+              : mode === "register"
+                ? t("auth.registerTitle")
+                : mode === "verify"
+                  ? "Verify your email"
+                  : "Reset your Matsya password"}
           </h1>
           <p className="mt-1.5 text-xs sm:text-sm text-muted-foreground">
-            {t("auth.subtitle")}
+            {mode === "verify"
+              ? `We sent a 6-digit code to ${pendingEmail}. Enter it within 10 minutes to activate your account.`
+              : t("auth.subtitle")}
           </p>
 
           {resetStatus && (
@@ -316,7 +423,101 @@ export default function AuthPage() {
             </p>
           )}
 
-          {mode === "reset" ? (
+          {mode === "verify" ? (
+            <form onSubmit={submitVerifyOtp} className="mt-6 space-y-4" noValidate>
+              {verifyNotice && (
+                <p role="status" className="rounded-lg border border-teal-500/40 bg-teal-500/10 p-3 text-xs text-teal-700 dark:text-teal-300">
+                  {verifyNotice}
+                </p>
+              )}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="otp-code"
+                  className="text-xs font-semibold text-foreground flex items-center justify-between"
+                >
+                  <span>6-digit verification code</span>
+                  {fieldErrors.otp && (
+                    <span className="text-[11px] font-normal text-rose-500 flex items-center gap-1">
+                      <AlertCircle className="size-3" />
+                      {fieldErrors.otp}
+                    </span>
+                  )}
+                </label>
+                <div className="relative">
+                  <input
+                    id="otp-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
+                      setOtpCode(digits);
+                      if (fieldErrors.otp) setFieldErrors((prev) => ({ ...prev, otp: undefined }));
+                      setLoginError(null);
+                    }}
+                    placeholder="000000"
+                    aria-invalid={!!fieldErrors.otp}
+                    className={`flex h-12 w-full rounded-lg border bg-background px-3.5 pl-10 text-center font-mono text-lg tracking-[0.4em] outline-none transition-colors ${
+                      fieldErrors.otp
+                        ? "border-rose-500 bg-rose-500/5 focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
+                        : "border-input hover:border-slate-400 focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
+                    }`}
+                  />
+                  <Mail className="absolute left-3 top-4 size-4 text-muted-foreground pointer-events-none" />
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Check your inbox (and spam folder) for an email from Matsya. Code expires in 10 minutes; up to 5 attempts allowed.
+                </p>
+              </div>
+              {loginError && (
+                <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-400">
+                  <AlertCircle className="size-4 shrink-0 mt-0.5" />
+                  <span>{loginError}</span>
+                </div>
+              )}
+              <button type="submit" disabled={isSubmitting} className="auth-submit">
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    <span>Verifying...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Verify email</span>
+                    <ArrowRight className="size-4" />
+                  </>
+                )}
+              </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <button
+                  type="button"
+                  disabled={resendCountdown > 0 || resendingOtp}
+                  onClick={() => void handleResendOtp()}
+                  className="font-semibold text-teal-600 dark:text-teal-400 underline-offset-2 hover:underline disabled:opacity-50 disabled:no-underline"
+                >
+                  {resendingOtp
+                    ? "Sending..."
+                    : resendCountdown > 0
+                      ? `Resend code in ${resendCountdown}s`
+                      : "Resend code"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("signin");
+                    setVerifyNotice(null);
+                    setFieldErrors({});
+                    clearErrors();
+                  }}
+                  className="underline hover:text-foreground"
+                >
+                  Back to sign in
+                </button>
+              </div>
+            </form>
+          ) : mode === "reset" ? (
             <form onSubmit={submitReset} className="mt-6 space-y-4" noValidate>
               {resetStep === "request" ? (
                 <div className="space-y-1.5">

@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
-vi.mock('@/services/api', () => ({ logoutSession: vi.fn().mockResolvedValue(undefined), loginUser: vi.fn(), loginGoogle: vi.fn(), registerUser: vi.fn(), getUserProfile: vi.fn(), fetchSavedLocation: vi.fn().mockResolvedValue(null), setAuthFailureHandler: vi.fn() }));
+vi.mock('@/services/api', () => ({ logoutSession: vi.fn().mockResolvedValue(undefined), loginUser: vi.fn(), loginGoogle: vi.fn(), registerUser: vi.fn(), verifyEmailOtp: vi.fn(), getUserProfile: vi.fn(), fetchSavedLocation: vi.fn().mockResolvedValue(null), setAuthFailureHandler: vi.fn() }));
 import { getUserProfile, logoutSession, loginUser, loginGoogle, fetchSavedLocation } from '@/services/api';
 import { SessionProvider, useSession } from '@/lib/orca/session';
 

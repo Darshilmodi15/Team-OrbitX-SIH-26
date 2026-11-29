@@ -78,6 +78,9 @@ class UserRepository:
         role: str = "USER",
         location_permission_status: str = "prompt",
         location_sharing_enabled: bool = True,
+        email_verified: bool = False,
+        email_verified_at: Optional[datetime] = None,
+        phone_verified: bool = False,
     ) -> User:
         user_id = str(uuid.uuid4())
         now = datetime.now(timezone.utc)
@@ -90,11 +93,14 @@ class UserRepository:
             password_salt=password_salt,
             preferred_language=preferred_language,
             role=role,
+            email_verified=email_verified,
+            email_verified_at=email_verified_at,
+            phone_verified=phone_verified,
             location_permission_status=location_permission_status,
             location_sharing_enabled=location_sharing_enabled,
             created_at=now,
             updated_at=now,
-            last_login=now,
+            last_login=now if email_verified else None,
         )
         db.add(user)
 

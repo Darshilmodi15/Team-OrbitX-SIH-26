@@ -10,20 +10,29 @@ from app.services.auth.auth_service import create_token
 from app.services.rate_limit import FixedWindowRateLimiter
 
 
+from tests.auth_helpers import register_and_verify
+
+
 def register(client, prefix):
-    response = client.post("/api/auth/register", json={"name": prefix, "email": f"{prefix}-{uuid.uuid4()}@example.com", "password": "safe-password-123", "preferred_language": "en"})
-    assert response.status_code == 200, response.text
-    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+    _, token = register_and_verify(
+        client,
+        name=prefix,
+        email=f"{prefix}-{uuid.uuid4()}@example.com",
+        password="safe-password-123",
+        preferred_language="en",
+    )
+    return {"Authorization": f"Bearer {token}"}
 
 
 def register_account(client, prefix, role=UserRole.USER):
-    response = client.post("/api/auth/register", json={"name": prefix, "email": f"{prefix}-{uuid.uuid4()}@example.com", "password": "safe-password-123", "preferred_language": "en", "role": role.value})
-    assert response.status_code == 200, response.text
-    body = response.json(); user_id = body["user"]["id"]
-    if role != UserRole.USER:
-        with get_db_context() as db: db.query(User).filter(User.id == user_id).update({"role": role.value})
-        token = create_token(user_id, role.value, body["user"]["email"])
-    else: token = body["access_token"]
+    body, token = register_and_verify(
+        client,
+        name=prefix,
+        email=f"{prefix}-{uuid.uuid4()}@example.com",
+        password="safe-password-123",
+        preferred_language="en",
+        role=role,
+    )
     return body, {"Authorization": f"Bearer {token}"}
 
 

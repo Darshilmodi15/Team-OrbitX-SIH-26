@@ -67,6 +67,15 @@ class TestAuthEndpoints(unittest.TestCase):
         self.assertEqual(data["user"]["role"], "GOVERNMENT")
 
     def test_registration_and_profile_flow(self):
+        import re
+        from unittest.mock import patch
+
+        sent = []
+
+        class _CaptureEmail:
+            def send(self, to_address, subject, body, html_body=None, reply_to=None):
+                sent.append((to_address, subject, body))
+
         payload = {
             "name": "Arun Patil",
             "email": "arun.patil.coastal@orca.marine",
@@ -75,11 +84,28 @@ class TestAuthEndpoints(unittest.TestCase):
             "preferred_language": "mr",
             "role": "USER",
         }
-        res = self.client.post("/api/auth/register", json=payload)
-        self.assertEqual(res.status_code, 200)
+        with (
+            patch("app.services.email.is_email_configured", return_value=True),
+            patch("app.services.email.get_email_transport", return_value=_CaptureEmail()),
+        ):
+            res = self.client.post("/api/auth/register", json=payload)
+        self.assertEqual(res.status_code, 202)
         reg_data = res.json()
-        token = reg_data["access_token"]
+        self.assertTrue(reg_data["verification_required"])
+        self.assertNotIn("access_token", reg_data)
         self.assertEqual(reg_data["user"]["preferred_language"], "mr")
+        self.assertFalse(reg_data["user"]["email_verified"])
+        self.assertEqual(len(sent), 1)
+
+        otp_code = re.search(r"\b(\d{6})\b", sent[0][2]).group(1)
+        verify_res = self.client.post(
+            "/api/auth/verify-email",
+            json={"email": payload["email"], "code": otp_code},
+        )
+        self.assertEqual(verify_res.status_code, 200)
+        verify_data = verify_res.json()
+        token = verify_data["access_token"]
+        self.assertTrue(verify_data["user"]["email_verified"])
 
         # Fetch profile using Bearer token
         headers = {"Authorization": f"Bearer {token}"}
@@ -113,8 +139,9 @@ class TestAuthEndpoints(unittest.TestCase):
             "role": "SUPER_ADMIN",
         }
         res = self.client.post("/api/auth/register", json=payload)
-        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.status_code, 202)
         self.assertEqual(res.json()["user"]["role"], "USER")
+        self.assertNotIn("access_token", res.json())
 
     def test_google_without_configuration_is_disabled(self):
         from unittest.mock import patch

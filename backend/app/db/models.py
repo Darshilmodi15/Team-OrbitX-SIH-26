@@ -49,6 +49,9 @@ class User(Base):
     preferred_language = Column(String(10), default="en", nullable=False, index=True)
     role = Column(String(30), default="USER", nullable=False, index=True)  # USER, GOVERNMENT, SUPER_ADMIN
     is_active = Column(Boolean, default=True, nullable=False)
+    email_verified = Column(Boolean, default=False, nullable=False)
+    email_verified_at = Column(DateTime(timezone=True), nullable=True)
+    phone_verified = Column(Boolean, default=False, nullable=False)
     location_permission_status = Column(String(20), default="prompt", nullable=False)
     location_sharing_enabled = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime(timezone=True), default=func.now(), nullable=False)
@@ -65,6 +68,7 @@ class User(Base):
     conversations = relationship("Conversation", back_populates="user", cascade="all, delete-orphan")
     sos_requests = relationship("SOSRequest", back_populates="user", cascade="all, delete-orphan")
     audit_logs = relationship("AuditLog", back_populates="user")
+    email_verification_otps = relationship("EmailVerificationOTP", back_populates="user", cascade="all, delete-orphan")
 
 
 class UserLocation(Base):
@@ -455,3 +459,20 @@ class PasswordResetToken(Base):
     expires_at = Column(DateTime(timezone=True), nullable=False)
     used_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=func.now(), nullable=False)
+
+
+class EmailVerificationOTP(Base):
+    """Hashed 6-digit email verification OTP with expiry, attempt limit, and resend cooldown."""
+    __tablename__ = "email_verification_otps"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    email = Column(String(255), nullable=False, index=True)
+    code_hash = Column(String(64), nullable=False)
+    attempts = Column(Integer, default=0, nullable=False)
+    max_attempts = Column(Integer, default=5, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    consumed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=func.now(), nullable=False, index=True)
+
+    user = relationship("User", back_populates="email_verification_otps")

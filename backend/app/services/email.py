@@ -244,6 +244,70 @@ def render_password_reset_email(raw_token: str, expiry_minutes: int = 15) -> tup
     return subject, text_body, html_body
 
 
+def render_verification_otp_email(code: str, expiry_minutes: int = 10) -> tuple[str, str, str]:
+    """Build subject, plain-text body, and branded table-based HTML (no remote images) for email OTP verification."""
+    subject = f"{APP_NAME} Email Verification Code"
+    text_body = (
+        f"Enter this 6-digit verification code within {expiry_minutes} minutes to activate your {APP_NAME} account. "
+        f"If you did not create a {APP_NAME} account, you can safely ignore this email.\n\n"
+        f"{code}\n"
+    )
+    safe_code = html.escape(code)
+    safe_app = html.escape(APP_NAME)
+    safe_powered = html.escape(POWERED_BY)
+    html_body = f"""<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:0;background-color:#F2FAF8;color:#12232B;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F2FAF8;padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:520px;background-color:#FFFFFF;border:1px solid #D5ECE6;border-radius:12px;overflow:hidden;">
+            <tr>
+              <td style="background-color:#2FB5A3;padding:20px 28px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                  <tr>
+                    <td style="font-size:22px;font-weight:700;color:#FFFFFF;letter-spacing:0.3px;">{safe_app}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding-top:2px;font-size:12px;color:#E8FAF6;">{safe_powered}</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:28px;">
+                <p style="margin:0 0 12px 0;font-size:18px;font-weight:700;color:#12232B;">Verify your email address</p>
+                <p style="margin:0 0 20px 0;font-size:14px;line-height:1.6;color:#12232B;">
+                  Enter this 6-digit code in {safe_app} to verify your email and activate your account. This code expires in <strong>{expiry_minutes} minutes</strong>.
+                </p>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px 0;">
+                  <tr>
+                    <td align="center" style="background-color:#F2FAF8;border:1px solid #2FB5A3;border-radius:8px;padding:18px 16px;font-family:'Courier New',Courier,monospace;font-size:28px;font-weight:700;letter-spacing:8px;color:#12232B;">
+                      {safe_code}
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:0 0 16px 0;font-size:13px;line-height:1.5;color:#3B545E;">
+                  If you did not sign up for {safe_app}, you can safely ignore this email.
+                </p>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid #E2F1ED;padding-top:14px;">
+                  <tr>
+                    <td style="font-size:12px;color:#55707A;">
+                      Need help? Contact <a href="mailto:support@matsya.app" style="color:#2FB5A3;text-decoration:none;font-weight:600;">support@matsya.app</a>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>"""
+    return subject, text_body, html_body
+
+
 def get_email_transport() -> EmailTransport:
     provider = os.getenv("EMAIL_PROVIDER", "smtp").strip().lower()
     resend_key = os.getenv("RESEND_API_KEY", "").strip()

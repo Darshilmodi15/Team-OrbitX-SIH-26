@@ -4,6 +4,7 @@ Authentication and User Profile Router for Matsya (powered by ORCA).
 from typing import Optional
 import hashlib
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ConfigDict
 import os
 import logging
@@ -15,13 +16,23 @@ from app.models.user_models import (
     ForgotPasswordRequest,
     LoginRequest,
     RegisterRequest,
+    RegisterResponse,
+    ResendVerificationRequest,
     ResetPasswordRequest,
     UpdateProfileRequest,
     UserProfile,
     UserRole,
+    VerifyEmailRequest,
 )
 from app.services.auth import auth_service, decode_token
-from app.services.auth.auth_service import session_is_active
+from app.services.auth.auth_service import (
+    EmailVerificationRequiredError,
+    OTP_EXPIRY_SECONDS,
+    OTP_RESEND_COOLDOWN_SECONDS,
+    OtpAttemptsExceededError,
+    OtpCooldownError,
+    session_is_active,
+)
 from app.services.rate_limit import get_client_ip, rate_limiter
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication & User Management"])
@@ -63,6 +74,15 @@ def get_current_user_from_header(authorization: Optional[str] = Header(None)) ->
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User associated with token no longer exists.",
         )
+    if user.email and not user.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "EMAIL_VERIFICATION_REQUIRED",
+                "email": user.email,
+                "message": "Please verify your email address before accessing your account.",
+            },
+        )
     return user
 
 
@@ -82,28 +102,98 @@ def require_roles(*allowed_roles: UserRole):
     return dependency
 
 
-@router.post("/register", response_model=AuthResponse)
-def register_user(request: RegisterRequest, req: Request):
+def _email_rate_key(email: str) -> str:
+    return hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()
+
+
+@router.post("/register", response_model=RegisterResponse, status_code=status.HTTP_202_ACCEPTED)
+def register_user(request: RegisterRequest, req: Request, background_tasks: BackgroundTasks):
     """
-    Registers a new fisherman, coastal resident, government official, or administrator.
+    Registers a new user in an unverified state and sends a 6-digit email verification OTP in the background.
+    The account becomes active and receives a session token only after OTP verification.
     """
     client_ip = get_client_ip(req)
-    rate_limiter.check("auth_register", client_ip, limit=30, window_seconds=60)
+    rate_limiter.check("auth_register", client_ip, limit=20, window_seconds=300)
+    rate_limiter.check("auth_register_email", _email_rate_key(request.email), limit=5, window_seconds=900)
     try:
-        profile, token = auth_service.register(
+        profile = auth_service.register(
             request,
             user_agent=req.headers.get("user-agent", "")[:512],
             ip_address=client_ip,
+            background_tasks=background_tasks,
         )
-        return AuthResponse(access_token=token, user=profile)
+        return RegisterResponse(
+            verification_required=True,
+            email=profile.email or request.email,
+            resend_cooldown_seconds=OTP_RESEND_COOLDOWN_SECONDS,
+            expires_in_seconds=OTP_EXPIRY_SECONDS,
+            message="We sent a 6-digit verification code to your email. Enter it within 10 minutes to activate your account.",
+            user=profile,
+        )
     except ValueError as err:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
 
 
+@router.post("/verify-email", response_model=AuthResponse)
+def verify_email(request: VerifyEmailRequest, req: Request):
+    """
+    Verifies the 6-digit email OTP, activates the account, and returns a Bearer JWT session.
+    """
+    client_ip = get_client_ip(req)
+    rate_limiter.check("auth_verify_email_ip", client_ip, limit=20, window_seconds=300)
+    rate_limiter.check("auth_verify_email_addr", _email_rate_key(request.email), limit=10, window_seconds=300)
+    try:
+        profile, token = auth_service.verify_email_otp(
+            email=request.email,
+            code=request.code,
+            user_agent=req.headers.get("user-agent", "")[:512],
+            ip_address=client_ip,
+        )
+        return AuthResponse(access_token=token, user=profile)
+    except OtpAttemptsExceededError as err:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={"code": "OTP_MAX_ATTEMPTS", "message": err.message},
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
+
+
+@router.post("/resend-verification")
+def resend_verification(request: ResendVerificationRequest, req: Request, background_tasks: BackgroundTasks):
+    """
+    Re-sends a fresh 6-digit verification OTP after the 60-second cooldown, rate-limited per IP and per email.
+    """
+    client_ip = get_client_ip(req)
+    rate_limiter.check("auth_resend_otp_ip", client_ip, limit=10, window_seconds=900)
+    rate_limiter.check("auth_resend_otp_addr", _email_rate_key(request.email), limit=5, window_seconds=900)
+    try:
+        cooldown = auth_service.resend_verification_otp(
+            email=request.email,
+            background_tasks=background_tasks,
+        )
+        return {
+            "status": "ok",
+            "resend_cooldown_seconds": cooldown,
+            "message": "If an unverified account exists for this email, a new 6-digit verification code has been sent.",
+        }
+    except OtpCooldownError as err:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "code": "OTP_COOLDOWN",
+                "retry_after_seconds": err.retry_after_seconds,
+                "message": err.message,
+            },
+            headers={"Retry-After": str(err.retry_after_seconds)},
+        )
+
+
 @router.post("/login", response_model=AuthResponse)
-def login_user(request: LoginRequest, req: Request):
+def login_user(request: LoginRequest, req: Request, background_tasks: BackgroundTasks):
     """
     Authenticates user via email/mobile number and password.
+    Unverified email accounts are required to verify via OTP before receiving a session token.
     """
     client_ip = get_client_ip(req)
     rate_limiter.check("auth_login", client_ip, limit=30, window_seconds=60)
@@ -113,8 +203,22 @@ def login_user(request: LoginRequest, req: Request):
             request.password,
             user_agent=req.headers.get("user-agent", "")[:512],
             ip_address=client_ip,
+            background_tasks=background_tasks,
         )
         return AuthResponse(access_token=token, user=profile)
+    except EmailVerificationRequiredError as err:
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={
+                "detail": {
+                    "code": "EMAIL_VERIFICATION_REQUIRED",
+                    "email": err.email,
+                    "resend_cooldown_seconds": err.resend_cooldown_seconds,
+                    "message": err.message,
+                }
+            },
+            background=background_tasks,
+        )
     except ValueError as err:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(err))
 

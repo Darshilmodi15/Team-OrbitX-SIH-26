@@ -56,6 +56,15 @@ function istTodayIso(): string {
 
 function formatApiDetail(detail: unknown, fallback: string): string {
   if (typeof detail === 'string' && detail.trim()) return detail;
+  if (
+    detail &&
+    typeof detail === 'object' &&
+    'message' in detail &&
+    typeof (detail as { message?: unknown }).message === 'string'
+  ) {
+    const msg = (detail as { message: string }).message.trim();
+    if (msg) return msg;
+  }
   if (Array.isArray(detail)) {
     const msgs = detail
       .map((item: any) => (typeof item === 'string' ? item : item?.msg))
@@ -332,11 +341,57 @@ export async function registerUser(payload: {
   const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(60000),
     body: JSON.stringify(payload),
   });
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));
-    throw new Error(formatApiDetail(err.detail, 'Registration failed'));
+    throw Object.assign(
+      new Error(formatApiDetail(err.detail, 'Registration failed')),
+      { status: response.status, code: typeof err.detail === 'object' ? err.detail?.code : err.detail },
+    );
+  }
+  return await response.json();
+}
+
+export async function verifyEmailOtp(email: string, code: string) {
+  const response = await fetch(`${API_BASE_URL}/api/auth/verify-email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(30000),
+    body: JSON.stringify({ email, code }),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw Object.assign(
+      new Error(formatApiDetail(err.detail, 'Verification failed')),
+      { status: response.status, code: typeof err.detail === 'object' ? err.detail?.code : undefined },
+    );
+  }
+  return await response.json();
+}
+
+export async function resendVerificationOtp(email: string) {
+  const response = await fetch(`${API_BASE_URL}/api/auth/resend-verification`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(30000),
+    body: JSON.stringify({ email }),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    const retryAfter =
+      typeof err.detail === 'object' && typeof err.detail?.retry_after_seconds === 'number'
+        ? err.detail.retry_after_seconds
+        : Number(response.headers.get('Retry-After')) || undefined;
+    throw Object.assign(
+      new Error(formatApiDetail(err.detail, 'Could not resend verification code')),
+      {
+        status: response.status,
+        code: typeof err.detail === 'object' ? err.detail?.code : undefined,
+        retryAfterSeconds: retryAfter,
+      },
+    );
   }
   return await response.json();
 }
@@ -350,6 +405,22 @@ export async function loginUser(email_or_phone: string, password: string) {
   });
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));
+    if (
+      response.status === 403 &&
+      err.detail &&
+      typeof err.detail === 'object' &&
+      err.detail.code === 'EMAIL_VERIFICATION_REQUIRED'
+    ) {
+      throw Object.assign(
+        new Error(formatApiDetail(err.detail, 'Please verify your email address before signing in.')),
+        {
+          status: 403,
+          code: 'EMAIL_VERIFICATION_REQUIRED',
+          email: err.detail.email,
+          resendCooldownSeconds: err.detail.resend_cooldown_seconds ?? 60,
+        },
+      );
+    }
     throw new Error(formatApiDetail(err.detail, 'Login failed'));
   }
   return await response.json();

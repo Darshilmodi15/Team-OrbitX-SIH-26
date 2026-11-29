@@ -1,15 +1,21 @@
 import { clearMarineCaches } from "./marine-cache";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useRef, type ReactNode } from "react";
-import { logoutSession, getUserProfile, fetchSavedLocation, loginGoogle, loginUser, registerUser, updateUserProfile, setAuthFailureHandler } from "@/services/api";
+import { logoutSession, getUserProfile, fetchSavedLocation, loginGoogle, loginUser, registerUser, verifyEmailOtp, updateUserProfile, setAuthFailureHandler } from "@/services/api";
 import type { LocationInfo, OrcaUser, VesselClass } from "./types";
 
 const SESSION_TOKEN_KEY = "orca.auth.session";
 const VESSEL_CLASS_KEY = "orca.vessel_class";
 type Credentials = { contact: string; password: string; remember: boolean };
 type Registration = Credentials & { name: string; preferredLanguage?: string };
+export type RegisterOutcome =
+  | { verificationRequired: true; email: string; resendCooldownSeconds: number; message: string }
+  | { verificationRequired: false; user: OrcaUser };
+type VerifyEmailInput = { email: string; code: string; remember: boolean };
 type SessionValue = { sessionExpired: boolean; user: OrcaUser | null; location: LocationInfo | null; ready: boolean; sessionError: boolean; retrySession: () => void; locationReady: boolean; token: string | null;
   signInGoogle: (credential: string, remember: boolean, language?: string) => Promise<OrcaUser>;
-  signIn: (input: Credentials) => Promise<OrcaUser>; register: (input: Registration) => Promise<OrcaUser>;
+  signIn: (input: Credentials) => Promise<OrcaUser>;
+  register: (input: Registration) => Promise<RegisterOutcome>;
+  verifyEmail: (input: VerifyEmailInput) => Promise<OrcaUser>;
   signOut: (redirectUrl?: string) => Promise<void>; setLocation: (loc: LocationInfo | null) => void;
   setVesselClass: (vesselClass: VesselClass) => Promise<void> };
 const SessionContext = createContext<SessionValue | null>(null);
@@ -36,7 +42,18 @@ function mapUser(raw: any): OrcaUser {
       if (local) storedVessel = local;
     } catch { /* ignore */ }
   }
-  return { id: raw.id, name: raw.name, operationalRegion: raw.operational_region, vesselClass: storedVessel, contact: raw.email || raw.mobile_number || "", role };
+  return {
+    id: raw.id,
+    name: raw.name,
+    email: raw.email ?? null,
+    mobileNumber: raw.mobile_number ?? null,
+    emailVerified: Boolean(raw.email_verified),
+    phoneVerified: Boolean(raw.phone_verified),
+    operationalRegion: raw.operational_region,
+    vesselClass: storedVessel,
+    contact: raw.email || raw.mobile_number || "",
+    role,
+  };
 }
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [sessionExpired, setSessionExpired] = useState(false);
@@ -188,7 +205,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
   const signIn = useCallback(async ({ contact, password, remember }: Credentials) => establish(await loginUser(contact, password), remember), [establish]);
   const signInGoogle = useCallback(async (credential: string, remember: boolean, language = "en") => establish(await loginGoogle(credential, language), remember), [establish]);
-  const register = useCallback(async ({ contact, password, remember, name, preferredLanguage }: Registration) => { const isEmail = contact.includes("@"); return establish(await registerUser({ name, password, preferred_language: preferredLanguage || "en", ...(isEmail ? { email: contact } : { mobile_number: contact }) }), remember); }, [establish]);
+  const register = useCallback(async ({ contact, password, remember, name, preferredLanguage }: Registration): Promise<RegisterOutcome> => {
+    const isEmail = contact.includes("@");
+    const result = await registerUser({
+      name,
+      password,
+      preferred_language: preferredLanguage || "en",
+      ...(isEmail ? { email: contact } : { mobile_number: contact }),
+    });
+    if (result?.verification_required || !result?.access_token) {
+      return {
+        verificationRequired: true,
+        email: result?.email || contact,
+        resendCooldownSeconds: typeof result?.resend_cooldown_seconds === "number" ? result.resend_cooldown_seconds : 60,
+        message: result?.message || "Enter the 6-digit verification code sent to your email.",
+      };
+    }
+    return { verificationRequired: false, user: establish(result, remember) };
+  }, [establish]);
+  const verifyEmail = useCallback(async ({ email, code, remember }: VerifyEmailInput) => establish(await verifyEmailOtp(email, code), remember), [establish]);
   const setLocation = useCallback((loc: LocationInfo | null) => { locationVersion.current++; setLocationState(loc); setLocationReady(true); }, []);
   const setVesselClass = useCallback(async (vesselClass: VesselClass) => {
     try { localStorage.setItem(VESSEL_CLASS_KEY, vesselClass); } catch { /* ignore */ }
@@ -203,7 +238,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [token]);
   const effectiveLocationReady = userRole === "admin" ? true : locationReady;
-  const value = useMemo(() => ({ sessionExpired, user, token, location, ready, sessionError, retrySession, locationReady: effectiveLocationReady, signIn, signInGoogle, register, signOut, setLocation, setVesselClass }), [sessionExpired, user, token, location, ready, sessionError, retrySession, effectiveLocationReady, signIn, signInGoogle, register, signOut, setLocation, setVesselClass]);
+  const value = useMemo(() => ({ sessionExpired, user, token, location, ready, sessionError, retrySession, locationReady: effectiveLocationReady, signIn, signInGoogle, register, verifyEmail, signOut, setLocation, setVesselClass }), [sessionExpired, user, token, location, ready, sessionError, retrySession, effectiveLocationReady, signIn, signInGoogle, register, verifyEmail, signOut, setLocation, setVesselClass]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 export function useSession() { const ctx = useContext(SessionContext); if (!ctx) throw new Error("useSession must be used inside SessionProvider"); return ctx; }

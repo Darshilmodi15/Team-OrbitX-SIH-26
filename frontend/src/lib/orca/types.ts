@@ -129,6 +129,10 @@ export type OrcaUser = {
   vesselClass?: VesselClass | null;
   id: string;
   name: string;
+  email?: string | null;
+  mobileNumber?: string | null;
+  emailVerified?: boolean;
+  phoneVerified?: boolean;
   contact: string;
   role: UserRole;
 };

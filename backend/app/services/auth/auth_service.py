@@ -11,17 +11,75 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import base64
+import secrets
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.brand import APP_NAME, DEMO_ADMIN_EMAIL, DEMO_FISHERMAN_EMAIL, DEMO_OFFICER_EMAIL
 from app.models.user_models import RegisterRequest, UserProfile, UserRole
 
 logger = logging.getLogger(__name__)
+
+OTP_LENGTH = 6
+OTP_EXPIRY_MINUTES = 10
+OTP_EXPIRY_SECONDS = OTP_EXPIRY_MINUTES * 60
+OTP_MAX_ATTEMPTS = 5
+OTP_RESEND_COOLDOWN_SECONDS = 60
+
+
+class EmailVerificationRequiredError(Exception):
+    """Raised when a user with an unverified email attempts to sign in."""
+
+    def __init__(
+        self,
+        email: str,
+        resend_cooldown_seconds: int = OTP_RESEND_COOLDOWN_SECONDS,
+        message: str = "Please verify your email address using the 6-digit code sent to your inbox.",
+    ):
+        super().__init__(message)
+        self.email = email
+        self.resend_cooldown_seconds = max(0, int(resend_cooldown_seconds))
+        self.message = message
+
+
+class OtpCooldownError(Exception):
+    """Raised when an OTP resend is requested before the 60-second cooldown expires."""
+
+    def __init__(self, retry_after_seconds: int, message: Optional[str] = None):
+        wait = max(1, int(retry_after_seconds))
+        msg = message or f"Please wait {wait} seconds before requesting a new verification code."
+        super().__init__(msg)
+        self.retry_after_seconds = wait
+        self.message = msg
+
+
+class OtpAttemptsExceededError(Exception):
+    """Raised when the maximum number of OTP verification attempts (5) is exhausted."""
+
+    def __init__(
+        self,
+        message: str = "Maximum verification attempts (5) reached. Please request a new verification code.",
+    ):
+        super().__init__(message)
+        self.message = message
+
+
+def _as_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def _generate_email_otp() -> str:
+    return f"{secrets.randbelow(1_000_000):0{OTP_LENGTH}d}"
+
+
+def _hash_email_otp(user_id: str, email: str, code: str) -> str:
+    material = f"email-otp:{user_id}:{email.strip().lower()}:{code.strip()}".encode("utf-8")
+    return hmac.new(JWT_SECRET.encode("utf-8"), material, hashlib.sha256).hexdigest()
 
 ENVIRONMENT = (os.getenv("APP_ENV") or os.getenv("ENVIRONMENT", "development")).lower()
 JWT_SECRET = os.getenv("JWT_SECRET_KEY") or os.getenv("JWT_SECRET") or os.getenv("ORCA_JWT_SECRET")
@@ -253,6 +311,8 @@ class AuthService:
                 "name": acc["name"],
                 "email": acc["email"],
                 "mobile_number": acc["phone"],
+                "email_verified": True,
+                "phone_verified": False,
                 "password_hash": pwd_hash,
                 "password_salt": salt,
                 "preferred_language": acc["preferred_language"],
@@ -266,23 +326,111 @@ class AuthService:
             self._lookup[acc["email"].lower()] = user_id
             self._lookup[acc["phone"]] = user_id
 
-    def register(self, req: RegisterRequest, user_agent: str = "", ip_address: str = "") -> Tuple[UserProfile, str]:
-        """Registers a new user and issues access token in a single DB transaction."""
+    def _ensure_verification_email_ready(self) -> None:
+        from fastapi import HTTPException
+        from app.services.email import is_email_configured
+
+        if self._runtime_environment() in {"production", "prod"} and not is_email_configured():
+            raise HTTPException(
+                status_code=503,
+                detail="EMAIL_VERIFICATION_DELIVERY_UNCONFIGURED",
+            )
+
+    @staticmethod
+    def _dispatch_verification_otp_email(
+        target_email: str,
+        code: str,
+        background_tasks: Optional[Any] = None,
+    ) -> None:
+        from app.services.email import get_email_transport, render_verification_otp_email
+
+        transport = get_email_transport()
+        subject, text_body, html_body = render_verification_otp_email(
+            code, expiry_minutes=OTP_EXPIRY_MINUTES
+        )
+
+        def _send_otp_email() -> None:
+            delivery = transport.send(target_email, subject, text_body, html_body=html_body)
+            if delivery and getattr(delivery, "status", None) == "not_sent":
+                logger.warning("Email verification OTP not delivered: email transport is unconfigured.")
+
+        if background_tasks is not None:
+            background_tasks.add_task(_send_otp_email)
+        else:
+            _send_otp_email()
+
+    @staticmethod
+    def _create_otp_row(db: Any, user_id: str, email_norm: str, now_utc: datetime) -> str:
+        from app.db.models import EmailVerificationOTP
+
+        db.query(EmailVerificationOTP).filter(
+            EmailVerificationOTP.user_id == user_id,
+            EmailVerificationOTP.consumed_at.is_(None),
+        ).update({EmailVerificationOTP.consumed_at: now_utc}, synchronize_session=False)
+
+        raw_code = _generate_email_otp()
+        db.add(
+            EmailVerificationOTP(
+                id=str(uuid.uuid4()),
+                user_id=user_id,
+                email=email_norm,
+                code_hash=_hash_email_otp(user_id, email_norm, raw_code),
+                attempts=0,
+                max_attempts=OTP_MAX_ATTEMPTS,
+                expires_at=now_utc + timedelta(minutes=OTP_EXPIRY_MINUTES),
+                created_at=now_utc,
+            )
+        )
+        return raw_code
+
+    @staticmethod
+    def _cooldown_remaining_seconds(db: Any, user_id: str, now_utc: datetime) -> int:
+        from sqlalchemy import desc
+        from app.db.models import EmailVerificationOTP
+
+        latest = (
+            db.query(EmailVerificationOTP)
+            .filter(EmailVerificationOTP.user_id == user_id)
+            .order_by(desc(EmailVerificationOTP.created_at))
+            .first()
+        )
+        if not latest or not latest.created_at:
+            return 0
+        elapsed = (now_utc - _as_utc(latest.created_at)).total_seconds()
+        if elapsed < OTP_RESEND_COOLDOWN_SECONDS:
+            return max(1, math.ceil(OTP_RESEND_COOLDOWN_SECONDS - elapsed))
+        return 0
+
+    def register(
+        self,
+        req: RegisterRequest,
+        user_agent: str = "",
+        ip_address: str = "",
+        background_tasks: Optional[Any] = None,
+    ) -> UserProfile:
+        """Registers an unverified user, persists a hashed 6-digit OTP, and dispatches it in background.
+
+        No session or JWT is issued until email verification succeeds.
+        """
         from fastapi import HTTPException
         from sqlalchemy.exc import IntegrityError
-        email_norm = req.email.strip().lower() if req.email else None
+
+        email_norm = req.email.strip().lower()
         phone_norm = req.mobile_number.strip() if req.mobile_number else None
 
         # Check uniqueness in-memory for non-production demo accounts
         if self._runtime_environment() not in {"production", "prod"}:
-            if email_norm and email_norm in self._lookup:
+            if email_norm in self._lookup:
                 raise ValueError(f"Email '{email_norm}' is already registered.")
             if phone_norm and phone_norm in self._lookup:
                 raise ValueError(f"Mobile number '{phone_norm}' is already registered.")
 
+        self._ensure_verification_email_ready()
+
         # Pre-hash password outside the DB transaction so connections aren't held during CPU work
         pwd_hash, salt = hash_password(req.password)
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_utc = datetime.now(timezone.utc)
+        now_iso = now_utc.isoformat()
         # Public registration can never grant a privileged role.
         role_val = UserRole.USER
 
@@ -291,6 +439,8 @@ class AuthService:
             "name": req.name.strip(),
             "email": email_norm,
             "mobile_number": phone_norm,
+            "email_verified": False,
+            "phone_verified": False,
             "password_hash": pwd_hash,
             "password_salt": salt,
             "preferred_language": req.preferred_language or "en",
@@ -298,15 +448,21 @@ class AuthService:
             "location_permission_status": "prompt",
             "location_sharing_enabled": True,
             "created_at": now_iso,
-            "last_login": now_iso,
+            "last_login": None,
         }
 
-        # Single transaction: uniqueness check + user creation + DeviceSession insert
+        raw_code: Optional[str] = None
+        # Single transaction: uniqueness check + unverified user creation + hashed OTP insert
         try:
             from app.db.session import get_db_context
             from app.repositories import UserRepository
             with get_db_context() as db:
-                if email_norm and UserRepository.get_by_email(db, email_norm):
+                existing_email = UserRepository.get_by_email(db, email_norm)
+                if existing_email:
+                    if not existing_email.email_verified:
+                        raise ValueError(
+                            "An account with this email is already registered. Sign in to complete email verification."
+                        )
                     raise ValueError(f"Email '{email_norm}' is already registered.")
                 if phone_norm and UserRepository.get_by_phone(db, phone_norm):
                     raise ValueError(f"Mobile number '{phone_norm}' is already registered.")
@@ -319,18 +475,13 @@ class AuthService:
                     mobile_number=phone_norm,
                     preferred_language=req.preferred_language or "en",
                     role=role_val.value,
+                    email_verified=False,
+                    email_verified_at=None,
+                    phone_verified=False,
                 )
                 user_id = db_user.id
                 user_data["id"] = user_id
-                identity = email_norm or phone_norm or user_id
-                token = create_token(
-                    user_id,
-                    role_val.value,
-                    identity,
-                    user_agent=user_agent,
-                    ip_address=ip_address,
-                    db=db,
-                )
+                raw_code = self._create_otp_row(db, user_id, email_norm, now_utc)
         except ValueError:
             raise
         except IntegrityError as e:
@@ -340,17 +491,28 @@ class AuthService:
             logger.warning("Account persistence failed: %s", type(e).__name__)
             raise HTTPException(status_code=503, detail="ACCOUNT_STORAGE_UNAVAILABLE")
 
+        if raw_code:
+            self._dispatch_verification_otp_email(email_norm, raw_code, background_tasks=background_tasks)
+
         self._users[user_id] = user_data
-        if email_norm:
-            self._lookup[email_norm] = user_id
+        self._lookup[email_norm] = user_id
         if phone_norm:
             self._lookup[phone_norm] = user_id
 
-        profile = self._to_profile(user_data)
-        return profile, token
+        return self._to_profile(user_data)
 
-    def login(self, email_or_phone: str, password: str, user_agent: str = "", ip_address: str = "") -> Tuple[UserProfile, str]:
-        """Authenticates user credentials and issues token in a single DB transaction."""
+    def login(
+        self,
+        email_or_phone: str,
+        password: str,
+        user_agent: str = "",
+        ip_address: str = "",
+        background_tasks: Optional[Any] = None,
+    ) -> Tuple[UserProfile, str]:
+        """Authenticates user credentials and issues token in a single DB transaction.
+
+        Unverified email accounts are prompted to verify via OTP before receiving a session token.
+        """
         from fastapi import HTTPException
         from sqlalchemy import func, or_
         from sqlalchemy.orm import joinedload
@@ -358,6 +520,7 @@ class AuthService:
         key = ident.lower()
         user_data: Optional[Dict[str, Any]] = None
         token: Optional[str] = None
+        pending_verification: Optional[Tuple[str, int, Optional[str]]] = None
 
         try:
             from app.db.models import User
@@ -381,37 +544,57 @@ class AuthService:
                     if not verify_password(password, db_user.password_hash, db_user.password_salt):
                         raise ValueError("Invalid email/phone or password.")
                     now_utc = datetime.now(timezone.utc)
-                    db_user.last_login = now_utc
-                    role_val = UserRole(db_user.role)
-                    user_data = {
-                        "id": db_user.id,
-                        "name": db_user.name,
-                        "email": db_user.email,
-                        "mobile_number": db_user.mobile_number,
-                        "password_hash": db_user.password_hash,
-                        "password_salt": db_user.password_salt,
-                        "preferred_language": db_user.preferred_language,
-                        "role": role_val,
-                        "operational_region": db_user.government_profile.jurisdiction_region if db_user.government_profile else None,
-                        "location_permission_status": db_user.location_permission_status,
-                        "location_sharing_enabled": db_user.location_sharing_enabled,
-                        "vessel_class": db_user.preferences.vessel_class if db_user.preferences else None,
-                        "created_at": db_user.created_at.isoformat() if db_user.created_at else now_utc.isoformat(),
-                        "last_login": now_utc.isoformat(),
-                    }
-                    token = create_token(
-                        db_user.id,
-                        role_val.value,
-                        ident,
-                        user_agent=user_agent,
-                        ip_address=ip_address,
-                        db=db,
-                    )
+                    if db_user.email and not db_user.email_verified:
+                        cooldown_left = self._cooldown_remaining_seconds(db, db_user.id, now_utc)
+                        if cooldown_left > 0:
+                            pending_verification = (db_user.email, cooldown_left, None)
+                        else:
+                            self._ensure_verification_email_ready()
+                            raw_code = self._create_otp_row(db, db_user.id, db_user.email.strip().lower(), now_utc)
+                            pending_verification = (db_user.email, OTP_RESEND_COOLDOWN_SECONDS, raw_code)
+                    else:
+                        db_user.last_login = now_utc
+                        role_val = UserRole(db_user.role)
+                        user_data = {
+                            "id": db_user.id,
+                            "name": db_user.name,
+                            "email": db_user.email,
+                            "mobile_number": db_user.mobile_number,
+                            "email_verified": bool(db_user.email_verified),
+                            "phone_verified": bool(db_user.phone_verified),
+                            "password_hash": db_user.password_hash,
+                            "password_salt": db_user.password_salt,
+                            "preferred_language": db_user.preferred_language,
+                            "role": role_val,
+                            "operational_region": db_user.government_profile.jurisdiction_region if db_user.government_profile else None,
+                            "location_permission_status": db_user.location_permission_status,
+                            "location_sharing_enabled": db_user.location_sharing_enabled,
+                            "vessel_class": db_user.preferences.vessel_class if db_user.preferences else None,
+                            "created_at": db_user.created_at.isoformat() if db_user.created_at else now_utc.isoformat(),
+                            "last_login": now_utc.isoformat(),
+                        }
+                        token = create_token(
+                            db_user.id,
+                            role_val.value,
+                            ident,
+                            user_agent=user_agent,
+                            ip_address=ip_address,
+                            db=db,
+                        )
         except (HTTPException, ValueError):
             raise
         except Exception as e:
             logger.warning("DB lookup during login failed: %s", type(e).__name__)
             raise HTTPException(status_code=503, detail="AUTH_STORAGE_UNAVAILABLE") from e
+
+        if pending_verification is not None:
+            target_email, cooldown_sec, raw_code = pending_verification
+            if raw_code:
+                self._dispatch_verification_otp_email(target_email, raw_code, background_tasks=background_tasks)
+            raise EmailVerificationRequiredError(
+                email=target_email,
+                resend_cooldown_seconds=cooldown_sec,
+            )
 
         if user_data is None:
             # Development/test demo accounts may exist only in memory.
@@ -444,6 +627,154 @@ class AuthService:
             )
         profile = self._to_profile(user_data)
         return profile, token
+
+    def verify_email_otp(
+        self,
+        email: str,
+        code: str,
+        user_agent: str = "",
+        ip_address: str = "",
+    ) -> Tuple[UserProfile, str]:
+        """Verifies a 6-digit email OTP, activates the account, and issues a session JWT."""
+        from fastapi import HTTPException
+        from sqlalchemy import desc, func
+        from sqlalchemy.orm import joinedload
+        from app.db.models import EmailVerificationOTP, User
+        from app.db.session import get_db_context
+
+        email_norm = email.strip().lower()
+        code_clean = code.strip()
+        now_utc = datetime.now(timezone.utc)
+        failure_error: Optional[Exception] = None
+        user_data: Optional[Dict[str, Any]] = None
+        token: Optional[str] = None
+
+        try:
+            with get_db_context() as db:
+                db_user = (
+                    db.query(User)
+                    .options(joinedload(User.government_profile), joinedload(User.preferences))
+                    .filter(func.lower(User.email) == email_norm)
+                    .first()
+                )
+                if not db_user or not db_user.is_active:
+                    failure_error = ValueError("Invalid or expired verification code.")
+                elif db_user.email_verified:
+                    failure_error = ValueError("This email address is already verified. Please sign in.")
+                else:
+                    otp_row = (
+                        db.query(EmailVerificationOTP)
+                        .filter(
+                            EmailVerificationOTP.user_id == db_user.id,
+                            EmailVerificationOTP.consumed_at.is_(None),
+                        )
+                        .order_by(desc(EmailVerificationOTP.created_at))
+                        .first()
+                    )
+                    if not otp_row:
+                        failure_error = ValueError("No active verification code found. Please request a new code.")
+                    elif _as_utc(otp_row.expires_at) <= now_utc:
+                        otp_row.consumed_at = now_utc
+                        failure_error = ValueError("Verification code has expired. Please request a new code.")
+                    elif otp_row.attempts >= otp_row.max_attempts:
+                        otp_row.consumed_at = now_utc
+                        failure_error = OtpAttemptsExceededError()
+                    else:
+                        expected_hash = _hash_email_otp(db_user.id, email_norm, code_clean)
+                        if not hmac.compare_digest(otp_row.code_hash, expected_hash):
+                            otp_row.attempts += 1
+                            if otp_row.attempts >= otp_row.max_attempts:
+                                otp_row.consumed_at = now_utc
+                                failure_error = OtpAttemptsExceededError()
+                            else:
+                                remaining = otp_row.max_attempts - otp_row.attempts
+                                failure_error = ValueError(
+                                    f"Invalid verification code. {remaining} attempt(s) remaining."
+                                )
+                        else:
+                            otp_row.consumed_at = now_utc
+                            db_user.email_verified = True
+                            db_user.email_verified_at = now_utc
+                            db_user.last_login = now_utc
+                            role_val = UserRole(db_user.role)
+                            user_data = {
+                                "id": db_user.id,
+                                "name": db_user.name,
+                                "email": db_user.email,
+                                "mobile_number": db_user.mobile_number,
+                                "email_verified": True,
+                                "phone_verified": bool(db_user.phone_verified),
+                                "password_hash": db_user.password_hash,
+                                "password_salt": db_user.password_salt,
+                                "preferred_language": db_user.preferred_language,
+                                "role": role_val,
+                                "operational_region": db_user.government_profile.jurisdiction_region if db_user.government_profile else None,
+                                "location_permission_status": db_user.location_permission_status,
+                                "location_sharing_enabled": db_user.location_sharing_enabled,
+                                "vessel_class": db_user.preferences.vessel_class if db_user.preferences else None,
+                                "created_at": db_user.created_at.isoformat() if db_user.created_at else now_utc.isoformat(),
+                                "last_login": now_utc.isoformat(),
+                            }
+                            token = create_token(
+                                db_user.id,
+                                role_val.value,
+                                email_norm,
+                                user_agent=user_agent,
+                                ip_address=ip_address,
+                                db=db,
+                            )
+        except Exception as exc:
+            logger.warning("Email OTP verification failed: %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="AUTH_STORAGE_UNAVAILABLE") from exc
+
+        if failure_error is not None:
+            raise failure_error
+        assert user_data is not None and token is not None
+
+        uid = user_data["id"]
+        self._users[uid] = user_data
+        self._lookup[email_norm] = uid
+        if user_data.get("mobile_number"):
+            self._lookup[user_data["mobile_number"]] = uid
+        return self._to_profile(user_data), token
+
+    def resend_verification_otp(
+        self,
+        email: str,
+        background_tasks: Optional[Any] = None,
+    ) -> int:
+        """Issues a fresh 6-digit OTP after the 60-second cooldown and dispatches it in background."""
+        from fastapi import HTTPException
+        from sqlalchemy import func
+        from app.db.models import User
+        from app.db.session import get_db_context
+
+        email_norm = email.strip().lower()
+        now_utc = datetime.now(timezone.utc)
+        raw_code: Optional[str] = None
+        target_email: Optional[str] = None
+
+        self._ensure_verification_email_ready()
+
+        try:
+            with get_db_context() as db:
+                db_user = db.query(User).filter(func.lower(User.email) == email_norm).first()
+                if not db_user or not db_user.is_active or db_user.email_verified:
+                    return OTP_RESEND_COOLDOWN_SECONDS
+                cooldown_left = self._cooldown_remaining_seconds(db, db_user.id, now_utc)
+                if cooldown_left > 0:
+                    raise OtpCooldownError(retry_after_seconds=cooldown_left)
+                raw_code = self._create_otp_row(db, db_user.id, email_norm, now_utc)
+                target_email = db_user.email or email_norm
+        except OtpCooldownError:
+            raise
+        except Exception as exc:
+            logger.warning("Email OTP resend failed: %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="AUTH_STORAGE_UNAVAILABLE") from exc
+
+        if raw_code and target_email:
+            self._dispatch_verification_otp_email(target_email, raw_code, background_tasks=background_tasks)
+        return OTP_RESEND_COOLDOWN_SECONDS
 
     def login_or_register_google(
         self, subject: str, email: str, name: str,
@@ -485,11 +816,17 @@ class AuthService:
                             db=db, name=name, email=email_clean,
                             password_hash=pwd_hash, password_salt=salt,
                             preferred_language=preferred_language, role=UserRole.USER.value,
+                            email_verified=True,
+                            email_verified_at=datetime.now(timezone.utc),
+                            phone_verified=False,
                         )
                     db_user.google_subject = subject
                 if not db_user.is_active:
                     raise HTTPException(status_code=403, detail="This account is disabled.")
                 now_utc = datetime.now(timezone.utc)
+                if not db_user.email_verified:
+                    db_user.email_verified = True
+                    db_user.email_verified_at = now_utc
                 db_user.last_login = now_utc
                 db.flush()
                 user_id = db_user.id
@@ -501,6 +838,8 @@ class AuthService:
                     name=db_user.name,
                     email=db_user.email,
                     mobile_number=db_user.mobile_number,
+                    email_verified=bool(db_user.email_verified),
+                    phone_verified=bool(db_user.phone_verified),
                     preferred_language=db_user.preferred_language,
                     role=UserRole(db_user.role),
                     operational_region=db_user.government_profile.jurisdiction_region if db_user.government_profile else None,
@@ -535,6 +874,8 @@ class AuthService:
                             "name": db_user.name,
                             "email": db_user.email,
                             "mobile_number": db_user.mobile_number,
+                            "email_verified": bool(db_user.email_verified),
+                            "phone_verified": bool(db_user.phone_verified),
                             "password_hash": db_user.password_hash,
                             "password_salt": db_user.password_salt,
                             "preferred_language": db_user.preferred_language,
@@ -580,6 +921,8 @@ class AuthService:
                         name=u.name,
                         email=u.email,
                         mobile_number=u.mobile_number,
+                        email_verified=bool(u.email_verified),
+                        phone_verified=bool(u.phone_verified),
                         preferred_language=u.preferred_language,
                         role=UserRole(u.role),
                         operational_region=u.government_profile.jurisdiction_region if u.government_profile else None,
@@ -651,6 +994,8 @@ class AuthService:
                     name=db_user.name,
                     email=db_user.email,
                     mobile_number=db_user.mobile_number,
+                    email_verified=bool(db_user.email_verified),
+                    phone_verified=bool(db_user.phone_verified),
                     preferred_language=db_user.preferred_language,
                     role=UserRole(db_user.role),
                     operational_region=db_user.government_profile.jurisdiction_region if db_user.government_profile else None,
@@ -825,6 +1170,8 @@ class AuthService:
             name=data["name"],
             email=data.get("email"),
             mobile_number=data.get("mobile_number"),
+            email_verified=bool(data.get("email_verified", False)),
+            phone_verified=bool(data.get("phone_verified", False)),
             preferred_language=data.get("preferred_language", "en"),
             role=data.get("role", UserRole.USER),
             location_permission_status=data.get("location_permission_status", "prompt"),

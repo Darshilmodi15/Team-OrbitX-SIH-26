@@ -1,21 +1,78 @@
+import re
 import uuid
-from app.services.auth.auth_service import auth_service, create_token
-from app.models.user_models import UserRole
-from app.db.session import get_db_context
-from app.db.models import User
+from unittest.mock import patch
 
-def authenticate_client(client, role: UserRole = UserRole.USER):
+from app.db.models import User
+from app.db.session import get_db_context
+from app.models.user_models import UserRole
+from app.services.auth.auth_service import auth_service, create_token
+
+
+def register_and_verify(
+    client,
+    *,
+    name: str = "Test User",
+    email: str | None = None,
+    mobile_number: str | None = None,
+    password: str = "safe-password-123",
+    preferred_language: str = "en",
+    role: UserRole = UserRole.USER,
+):
+    """Registers an account and completes the real 6-digit email OTP verification flow."""
     from app.db.base import Base
     from app.db.session import engine
+
     Base.metadata.create_all(bind=engine)
-    email = f"test-{uuid.uuid4()}@example.com"
-    response = client.post("/api/auth/register", json={"name": "Test User", "email": email, "password": "safe-password-123", "preferred_language": "en"})
-    assert response.status_code == 200, response.text
-    body = response.json(); user_id = body["user"]["id"]
+    target_email = email or f"test-{uuid.uuid4()}@example.com"
+    captured: list[tuple[str, str, str]] = []
+
+    class _CaptureEmail:
+        def send(self, to_address, subject, body, html_body=None, reply_to=None):
+            captured.append((to_address, subject, body))
+
+    payload = {
+        "name": name,
+        "email": target_email,
+        "password": password,
+        "preferred_language": preferred_language,
+    }
+    if mobile_number is not None:
+        payload["mobile_number"] = mobile_number
+
+    with (
+        patch("app.services.email.is_email_configured", return_value=True),
+        patch("app.services.email.get_email_transport", return_value=_CaptureEmail()),
+    ):
+        reg_resp = client.post("/api/auth/register", json=payload)
+
+    assert reg_resp.status_code == 202, reg_resp.text
+    assert captured, "Expected verification OTP email to be dispatched"
+    match = re.search(r"\b(\d{6})\b", captured[-1][2])
+    assert match, f"6-digit OTP not found in email body: {captured[-1][2]!r}"
+    otp_code = match.group(1)
+
+    verify_resp = client.post(
+        "/api/auth/verify-email",
+        json={"email": target_email, "code": otp_code},
+    )
+    assert verify_resp.status_code == 200, verify_resp.text
+    body = verify_resp.json()
+    user_id = body["user"]["id"]
     token = body["access_token"]
+
     if role != UserRole.USER:
-        auth_service._users[user_id]["role"] = role
-        with get_db_context() as db: db.query(User).filter(User.id == user_id).update({"role": role.value})
-        token = create_token(user_id, role.value, email)
+        if user_id in auth_service._users:
+            auth_service._users[user_id]["role"] = role
+        with get_db_context() as db:
+            db.query(User).filter(User.id == user_id).update({"role": role.value})
+        token = create_token(user_id, role.value, target_email)
+        body["access_token"] = token
+        body["user"]["role"] = role.value
+
+    return body, token
+
+
+def authenticate_client(client, role: UserRole = UserRole.USER):
+    _, token = register_and_verify(client, role=role)
     client.headers.update({"Authorization": f"Bearer {token}"})
     return client

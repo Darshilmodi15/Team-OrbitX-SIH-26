@@ -161,4 +161,15 @@ def init_db() -> None:
                 conn.execute(text("ALTER TABLE user_preferences ADD COLUMN vessel_class VARCHAR(40)"))
     except Exception as exc:
         logger.warning("Column verification note on user_preferences: %s", type(exc).__name__)
+    try:
+        user_cols = {col["name"] for col in inspect(engine).get_columns("users")}
+        with engine.begin() as conn:
+            if "email_verified" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT 0"))
+            if "email_verified_at" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN email_verified_at DATETIME"))
+            if "phone_verified" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN phone_verified BOOLEAN NOT NULL DEFAULT 0"))
+    except Exception as exc:
+        logger.warning("Column verification note on users: %s", type(exc).__name__)
     logger.info("Initialized database schema and tables.")
