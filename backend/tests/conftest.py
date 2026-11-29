@@ -3,13 +3,17 @@ Pytest configuration and fixtures for Matsya (powered by ORCA) tests.
 Provides isolated in-memory test database and resets AuthService/services state between test runs.
 """
 import os
+import uuid
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-# Set in-memory sqlite test database for pytest execution
+# Set in-memory sqlite test database and ephemeral test-only demo seed passwords for pytest execution
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["APP_ENV"] = "test"
+os.environ.setdefault("SEED_DEMO_FISHERMAN_PASSWORD", f"test-fisher-{uuid.uuid4().hex[:10]}")
+os.environ.setdefault("SEED_DEMO_OFFICER_PASSWORD", f"test-officer-{uuid.uuid4().hex[:10]}")
+os.environ.setdefault("SEED_DEMO_ADMIN_PASSWORD", f"test-admin-{uuid.uuid4().hex[:10]}")
 
 from app.db.base import Base
 from app.db.session import engine, init_db

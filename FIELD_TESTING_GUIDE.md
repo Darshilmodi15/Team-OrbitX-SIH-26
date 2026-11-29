@@ -72,7 +72,7 @@ This document outlines the step-by-step test procedures for verifying Matsya's r
 ---
 
 ### TC-08 & TC-09: RBAC Security & Diagnostics Audit
-1. Login as standard mariner (`fisherman@matsya.app` / `password123`). Attempt `POST /api/government/announcements` with this `USER` token $\to$ Verify `403 Forbidden`.
-2. Login with `GOVERNMENT` credentials (`officer@fisheries.gov.in` / `govpassword123`) or `SUPER_ADMIN` credentials (`admin@matsya.app` / `adminpassword123`) $\to$ Verify `201 Created` for official advisories.
+1. Login as a standard mariner (`USER` role, seeded locally via `SEED_DEMO_FISHERMAN_*`). Attempt `POST /api/government/announcements` with this `USER` token $\to$ Verify `403 Forbidden`.
+2. Login with `GOVERNMENT` credentials (`SEED_DEMO_OFFICER_*` / `BOOTSTRAP_OFFICER_*`) or `SUPER_ADMIN` credentials (`SEED_DEMO_ADMIN_*` / `BOOTSTRAP_ADMIN_*`) $\to$ Verify `201 Created` for official advisories.
 3. Using the `SUPER_ADMIN` token, query `GET /api/admin/system-health` $\to$ Verify status reports `HEALTHY`, database connected, and latencies under 50ms.
 

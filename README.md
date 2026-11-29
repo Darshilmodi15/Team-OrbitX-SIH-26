@@ -25,7 +25,7 @@ Under the hood, **Matsya** is powered by **ORCA — Marine EcOsystem Reasoning w
 - **Grounded Multilingual Synthesis:** The conversational layer injects the verified `MarineSnapshot` and localized assistant persona into Gemini / Sarvam / Bhashini pipelines so numeric sea-state values are never invented or upgraded into departure clearance.
 - **Resilient Low-Bandwidth & Offline Design:** Regional geospatial caching (Redis with in-memory fallback), installable PWA assets, and encrypted offline trip packs keep critical marine data accessible even with patchy offshore connectivity.
 
-> **Demo accounts (non-production environments only):** `fisherman@matsya.app` (`password123`), `officer@fisheries.gov.in` (`govpassword123`), and `admin@matsya.app` (`adminpassword123`). Configure `PUBLIC_BASE_URL` (backend) and `VITE_PUBLIC_SITE_URL` (frontend) when deploying to a custom domain.
+> **Local demo & portal bootstrap accounts:** Demo accounts are never seeded in production (`APP_ENV=production`) and no default passwords are stored in the repository. For local development, set `SEED_DEMO_FISHERMAN_PASSWORD`, `SEED_DEMO_OFFICER_PASSWORD`, and `SEED_DEMO_ADMIN_PASSWORD` in `backend/.env` (see `backend/.env.example`). For initial production portal setup, set `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` and `BOOTSTRAP_OFFICER_EMAIL` / `BOOTSTRAP_OFFICER_PASSWORD` in your secret manager. Configure `PUBLIC_BASE_URL` (backend) and `VITE_PUBLIC_SITE_URL` (frontend) when deploying to a custom domain.
 
 ## Current status
 

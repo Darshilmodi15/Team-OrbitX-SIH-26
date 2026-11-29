@@ -47,7 +47,7 @@ class TestAuthEndpoints(unittest.TestCase):
     def test_login_demo_fisherman(self):
         payload = {
             "email_or_phone": "fisherman@matsya.app",
-            "password": "password123",
+            "password": os.environ["SEED_DEMO_FISHERMAN_PASSWORD"],
         }
         res = self.client.post("/api/auth/login", json=payload)
         self.assertEqual(res.status_code, 200)
@@ -57,9 +57,10 @@ class TestAuthEndpoints(unittest.TestCase):
         self.assertEqual(data["user"]["role"], "USER")
 
     def test_login_demo_government_officer(self):
+        from app.core.brand import DEMO_OFFICER_EMAIL
         payload = {
-            "email_or_phone": "officer@fisheries.gov.in",
-            "password": "govpassword123",
+            "email_or_phone": DEMO_OFFICER_EMAIL,
+            "password": os.environ["SEED_DEMO_OFFICER_PASSWORD"],
         }
         res = self.client.post("/api/auth/login", json=payload)
         self.assertEqual(res.status_code, 200)
@@ -124,7 +125,7 @@ class TestAuthEndpoints(unittest.TestCase):
             "name": "Duplicate User",
             "email": "fisherman@matsya.app",  # already exists
             "mobile_number": "+919822334455",
-            "password": "password123",
+            "password": "test-duplicate-user-pass",
         }
         res = self.client.post("/api/auth/register", json=payload)
         self.assertEqual(res.status_code, 400)
@@ -166,13 +167,14 @@ class TestAuthEndpoints(unittest.TestCase):
                 os.environ["APP_ENV"] = previous
 
     def test_non_production_environment_seeds_demo_accounts(self):
+        from app.core.brand import DEMO_OFFICER_EMAIL
         from app.services.auth.auth_service import AuthService
         previous = os.environ.get("APP_ENV")
         os.environ["APP_ENV"] = "development"
         try:
             isolated = AuthService()
             self.assertIn("fisherman@matsya.app", isolated._lookup)
-            self.assertIn("officer@fisheries.gov.in", isolated._lookup)
+            self.assertIn(DEMO_OFFICER_EMAIL, isolated._lookup)
         finally:
             if previous is None:
                 os.environ.pop("APP_ENV", None)

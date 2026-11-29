@@ -20,7 +20,7 @@ This inventory distinguishes intentional demo/test fixtures from values that mus
 | --- | --- | --- |
 | Mumbai/Mumbai Port (`18.9220, 72.8347`) | Marine API defaults, onboarding/demo flows, tests | Demo and fallback coordinates. Production requests should provide the user's verified location. |
 | Dahanu (`19.9700, 72.7300`) | `POST /api/demo/dahanu` | Guided SIH demo fixture; do not use as a live user location. |
-| Demo credentials (`password123`, `govpassword123`, `adminpassword123`) | Development seed and auth tests | Development-only fixtures. Demo account seeding is disabled in production. Rotate or remove before any shared staging environment. |
+| Demo & portal seed credentials | Env vars (`SEED_DEMO_*_PASSWORD`, `BOOTSTRAP_ADMIN_*`, `BOOTSTRAP_OFFICER_*`) | No default passwords live in source code. Demo account seeding is disabled in production and requires explicit non-production env vars locally. |
 | Local origins (`localhost:8000`, `localhost:5173`, `localhost:3000`) | Local env examples, tests, and development error messages | Expected for local development only. |
 | Synthetic marine observations and advisories | Agent/provider fallback modules and tests | Must be labelled as fallback/simulated data in user-facing responses; never present them as live INCOIS observations. |
 

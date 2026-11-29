@@ -39,6 +39,10 @@ from app.db.models import (
     UserPreference,
 )
 from app.services.auth.auth_service import hash_password
+from app.services.auth.demo_accounts import (
+    get_bootstrap_portal_accounts_from_env,
+    get_demo_accounts_from_env,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger("orca_seed")
@@ -51,52 +55,23 @@ def seed_database(skip_init: bool = False):
         init_db()
 
     app_env = (os.getenv("APP_ENV") or os.getenv("ENVIRONMENT", "development")).lower()
-    demo_accounts = [
-        {
-            "id": "USR-DEMO-01",
-            "name": "Captain Ramesh Koli",
-            "email": DEMO_FISHERMAN_EMAIL,
-            "phone": "9876543210",
-            "password": "password123",
-            "role": "USER",
-            "preferred_language": "gu",
-        },
-        {
-            "id": "USR-DEMO-02",
-            "name": "Officer Priya Sharma",
-            "email": DEMO_OFFICER_EMAIL,
-            "phone": "9123456780",
-            "password": "govpassword123",
-            "role": "GOVERNMENT",
-            "preferred_language": "hi",
-            "dept": "Directorate of Fisheries, Ministry of Fisheries",
-            "designation": "Assistant Director (Marine Enforcement)",
-            "region": "All India Coastal Belt",
-        },
-        {
-            "id": "USR-DEMO-03",
-            "name": "Super Admin OrbitX",
-            "email": DEMO_ADMIN_EMAIL,
-            "phone": "9999999999",
-            "password": "adminpassword123",
-            "role": "SUPER_ADMIN",
-            "preferred_language": "en",
-        },
-    ]
+    demo_accounts = get_demo_accounts_from_env(app_env)
+    bootstrap_accounts = get_bootstrap_portal_accounts_from_env(app_env)
+    accounts_to_seed = demo_accounts + bootstrap_accounts
 
     # Pre-hash slow bcrypt credentials outside the write transaction so SQLite write locks stay brief
     prehashed_credentials = {}
-    if app_env not in {"production", "prod"}:
+    if accounts_to_seed:
         with get_db_context() as read_db:
             existing_rows = read_db.query(User.id, User.email).filter(
                 or_(
-                    User.id.in_([acc["id"] for acc in demo_accounts]),
-                    User.email.in_([acc["email"] for acc in demo_accounts]),
+                    User.id.in_([acc["id"] for acc in accounts_to_seed]),
+                    User.email.in_([acc["email"] for acc in accounts_to_seed]),
                 )
             ).all()
         existing_ids = {row[0] for row in existing_rows}
         existing_emails = {row[1] for row in existing_rows}
-        for acc in demo_accounts:
+        for acc in accounts_to_seed:
             if acc["id"] not in existing_ids and acc["email"] not in existing_emails:
                 prehashed_credentials[acc["id"]] = hash_password(acc["password"])
 
@@ -131,13 +106,13 @@ def seed_database(skip_init: bool = False):
                 pass
 
         # -------------------------------------------------------------
-        # 2. Demo User Accounts (non-production only)
+        # 2. Environment-Configured Demo & Bootstrap Accounts
         # -------------------------------------------------------------
-        if app_env in {"production", "prod"}:
-            logger.info("Skipping demo user account seeding in %s environment.", app_env)
+        if not accounts_to_seed:
+            logger.info("No env-configured seed/bootstrap accounts to create for %s environment.", app_env)
         else:
-            logger.info("Seeding demo user accounts for %s environment...", app_env)
-            for acc in demo_accounts:
+            logger.info("Seeding %d env-configured account(s) for %s environment...", len(accounts_to_seed), app_env)
+            for acc in accounts_to_seed:
                 try:
                     with db.begin_nested():
                         existing = db.query(User).filter(

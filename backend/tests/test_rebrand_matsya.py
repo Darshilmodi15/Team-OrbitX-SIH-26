@@ -57,9 +57,11 @@ def test_root_health_and_demo_login_matsya():
     assert app.title == f"{APP_NAME} API"
     assert ENGINE_FULL_NAME in app.description
 
+    import os
+
     login = client.post(
         "/api/auth/login",
-        json={"email_or_phone": DEMO_FISHERMAN_EMAIL, "password": "password123"},
+        json={"email_or_phone": DEMO_FISHERMAN_EMAIL, "password": os.environ["SEED_DEMO_FISHERMAN_PASSWORD"]},
     )
     assert login.status_code == 200
     assert login.json()["user"]["email"] == DEMO_FISHERMAN_EMAIL

@@ -13,19 +13,24 @@ def test_all_endpoints():
     paths = schema.get("paths", {})
     results = []
     
-    # 1. Login with seeded SUPER_ADMIN
+    # 1. Login with env-configured SUPER_ADMIN account
+    admin_email = os.getenv("SEED_DEMO_ADMIN_EMAIL", "admin@matsya.app")
+    admin_password = os.getenv("SEED_DEMO_ADMIN_PASSWORD", "")
     auth_headers = {}
     try:
-        login_res = client.post("/api/auth/login", json={
-            "email_or_phone": "admin@matsya.app",
-            "password": "adminpassword123"
-        })
-        if login_res.status_code == 200:
-            token = login_res.json().get("access_token")
-            auth_headers = {"Authorization": f"Bearer {token}"}
-            print("Successfully authenticated SUPER_ADMIN user (admin@matsya.app).")
+        if admin_password:
+            login_res = client.post("/api/auth/login", json={
+                "email_or_phone": admin_email,
+                "password": admin_password,
+            })
+            if login_res.status_code == 200:
+                token = login_res.json().get("access_token")
+                auth_headers = {"Authorization": f"Bearer {token}"}
+                print(f"Successfully authenticated SUPER_ADMIN user ({admin_email}).")
+            else:
+                print("Login failed:", login_res.status_code, login_res.text)
         else:
-            print("Login failed:", login_res.status_code, login_res.text)
+            print("Skipping SUPER_ADMIN login: SEED_DEMO_ADMIN_PASSWORD is not set.")
     except Exception as e:
         print("Auth exception:", e)
 
@@ -123,7 +128,7 @@ def test_all_endpoints():
                         "role": "USER"
                     }
                 elif path == "/api/auth/login":
-                    json_body = {"email_or_phone": "admin@matsya.app", "password": "adminpassword123"}
+                    json_body = {"email_or_phone": admin_email, "password": admin_password or "placeholder"}
                 elif path == "/api/auth/google":
                     json_body = {"google_token": "mock_valid_google_token_1234567890"}
                 elif path == "/api/voice/transcribe":

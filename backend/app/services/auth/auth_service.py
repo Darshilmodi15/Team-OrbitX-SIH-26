@@ -269,44 +269,19 @@ class AuthService:
         return (os.getenv("APP_ENV") or os.getenv("ENVIRONMENT") or ENVIRONMENT or "development").lower()
 
     def _seed_default_accounts(self):
-        """Pre-seeds accounts for demonstration & role verification."""
-        if self._runtime_environment() in {"production", "prod"}:
+        """Pre-seeds non-production demo accounts strictly from environment variables."""
+        from app.services.auth.demo_accounts import get_demo_accounts_from_env
+
+        demo_accounts = get_demo_accounts_from_env(self._runtime_environment())
+        if not demo_accounts:
             return
-        demo_accounts = [
-            {
-                "id": "USR-DEMO-01",
-                "name": "Captain Ramesh Koli",
-                "email": DEMO_FISHERMAN_EMAIL,
-                "phone": "9876543210",
-                "password": "password123",
-                "role": UserRole.USER,
-                "preferred_language": "gu",
-            },
-            {
-                "id": "USR-DEMO-02",
-                "name": "Officer Priya Sharma (Fisheries Dept)",
-                "email": DEMO_OFFICER_EMAIL,
-                "phone": "9123456780",
-                "password": "govpassword123",
-                "role": UserRole.GOVERNMENT,
-                "preferred_language": "hi",
-            },
-            {
-                "id": "USR-DEMO-03",
-                "name": "Super Admin OrbitX",
-                "email": DEMO_ADMIN_EMAIL,
-                "phone": "9999999999",
-                "password": "adminpassword123",
-                "role": UserRole.SUPER_ADMIN,
-                "preferred_language": "en",
-            },
-        ]
 
         for acc in demo_accounts:
             user_id = acc.get("id") or str(uuid.uuid4())
             pwd_hash, salt = hash_password(acc["password"])
             now_iso = datetime.now(timezone.utc).isoformat()
-            
+            role_val = UserRole(acc["role"])
+
             user_data = {
                 "id": user_id,
                 "name": acc["name"],
@@ -317,7 +292,8 @@ class AuthService:
                 "password_hash": pwd_hash,
                 "password_salt": salt,
                 "preferred_language": acc["preferred_language"],
-                "role": acc["role"],
+                "role": role_val,
+                "operational_region": acc.get("region"),
                 "location_permission_status": "granted",
                 "location_sharing_enabled": True,
                 "created_at": now_iso,
@@ -325,7 +301,9 @@ class AuthService:
             }
             self._users[user_id] = user_data
             self._lookup[acc["email"].lower()] = user_id
-            self._lookup[acc["phone"]] = user_id
+            if acc.get("phone"):
+                for variant in phone_lookup_variants(acc["phone"]):
+                    self._lookup[variant] = user_id
 
     def _ensure_verification_email_ready(self) -> None:
         from fastapi import HTTPException
