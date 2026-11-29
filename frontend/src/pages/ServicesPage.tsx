@@ -1,5 +1,20 @@
-import { useEffect, useRef, useState } from "react";
-import { PhoneCall, Radio, Share2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  Compass,
+  Copy,
+  Crosshair,
+  ExternalLink,
+  Gauge,
+  MapPin,
+  MessageCircle,
+  MessageSquare,
+  PhoneCall,
+  Radio,
+  RefreshCw,
+  Share2,
+} from "lucide-react";
 import { AppShell } from "@/components/orca/AppShell";
 import EmergencySOSModal from "@/components/EmergencySOSModal";
 import { SEO } from "@/components/SEO";
@@ -7,7 +22,29 @@ import { useI18n } from "@/lib/orca/i18n";
 import { useSession } from "@/lib/orca/session";
 import { getEmergencyServices } from "@/lib/orca/reference";
 import { incidentCopy } from "@/lib/orca/incident-copy";
-import { formatCoords } from "@/lib/orca/geo";
+import {
+  buildLocationSharePayload,
+  evaluateFixQuality,
+  formatAccuracyMeters,
+  formatFixAge,
+  formatFixTimestamp,
+  formatHeadingReadout,
+  formatPreciseCoords,
+  formatSpeedReadout,
+  mapGeolocationError,
+  requestHighAccuracyGpsFix,
+  type GeolocationErrorInfo,
+  type GpsFix,
+} from "@/lib/orca/location-share";
+
+type EmergencyTarget = {
+  lat: number;
+  lon: number;
+  name?: string;
+  source: "selected" | "gps";
+  accuracyM?: number | null;
+  locationTimestamp?: string | null;
+};
 
 export default function ServicesPage() {
   const { lang, t } = useI18n();
@@ -15,64 +52,183 @@ export default function ServicesPage() {
   const copy = incidentCopy(lang);
   const [shareState, setShareState] = useState<"idle" | "copied" | "shared">("idle");
   const [sosOpen, setSosOpen] = useState(false);
-  const [emergencyCoords, setEmergencyCoords] = useState<{lat:number;lon:number;name?:string;source:"selected"|"gps"}|null>(null);
+  const [emergencyCoords, setEmergencyCoords] = useState<EmergencyTarget | null>(null);
+  const [gpsFix, setGpsFix] = useState<GpsFix | null>(null);
   const [gpsBusy, setGpsBusy] = useState(false);
-  const [gpsError, setGpsError] = useState(false);
+  const [gpsError, setGpsError] = useState<GeolocationErrorInfo | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const mountedRef = useRef(true);
-  useEffect(() => () => { mountedRef.current = false; }, []);
-  function openEmergency() {
-    if (location) {
-      setEmergencyCoords({...location.coords, name:location.label, source:"selected"});
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => {
+      mountedRef.current = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const fixQuality = useMemo(
+    () => (gpsFix ? evaluateFixQuality(gpsFix, nowMs) : null),
+    [gpsFix, nowMs],
+  );
+
+  const sharePayload = useMemo(
+    () =>
+      buildLocationSharePayload({
+        gpsFix,
+        selectedLocation: location,
+        locale: lang,
+      }),
+    [gpsFix, location, lang],
+  );
+
+  async function acquireGpsFix(timeoutMs = 15000): Promise<GpsFix | null> {
+    if (gpsBusy) return gpsFix;
+    setGpsBusy(true);
+    setGpsError(null);
+    try {
+      const fix = await requestHighAccuracyGpsFix(timeoutMs);
+      if (!mountedRef.current) return null;
+      setGpsFix(fix);
+      setNowMs(Date.now());
+      return fix;
+    } catch (err) {
+      if (!mountedRef.current) return null;
+      const info =
+        err && typeof err === "object" && "kind" in err && "message" in err
+          ? (err as GeolocationErrorInfo)
+          : mapGeolocationError(null);
+      setGpsError(info);
+      return null;
+    } finally {
+      if (mountedRef.current) setGpsBusy(false);
+    }
+  }
+
+  async function openEmergency() {
+    let activeFix = gpsFix;
+    if (!activeFix && typeof navigator !== "undefined" && navigator.geolocation) {
+      activeFix = await acquireGpsFix(6000);
+    }
+    if (!mountedRef.current) return;
+
+    if (activeFix) {
+      setEmergencyCoords({
+        lat: activeFix.lat,
+        lon: activeFix.lon,
+        name: location?.label,
+        source: "gps",
+        accuracyM: activeFix.accuracyM,
+        locationTimestamp: new Date(activeFix.timestamp).toISOString(),
+      });
       setSosOpen(true);
-    } else openGpsEmergency();
+      return;
+    }
+
+    if (location) {
+      setEmergencyCoords({
+        lat: location.coords.lat,
+        lon: location.coords.lon,
+        name: location.label,
+        source: "selected",
+        accuracyM: null,
+        locationTimestamp: new Date().toISOString(),
+      });
+      setSosOpen(true);
+    }
   }
-  function openGpsEmergency() {
-    if (gpsBusy) return;
-    setGpsBusy(true); setGpsError(false);
-    if (!navigator.geolocation) {setGpsError(true);setGpsBusy(false);return;}
-    navigator.geolocation.getCurrentPosition(
-      position => { if (!mountedRef.current) return; setEmergencyCoords({lat:position.coords.latitude,lon:position.coords.longitude, source:"gps"});setSosOpen(true);setGpsBusy(false); },
-      () => { if (!mountedRef.current) return; setGpsError(true);setGpsBusy(false); },
-      {enableHighAccuracy:true,timeout:10000,maximumAge:0},
-    );
+
+  async function openGpsEmergency() {
+    const fix = await acquireGpsFix(10000);
+    if (!mountedRef.current || !fix) return;
+    setEmergencyCoords({
+      lat: fix.lat,
+      lon: fix.lon,
+      name: location?.label,
+      source: "gps",
+      accuracyM: fix.accuracyM,
+      locationTimestamp: new Date(fix.timestamp).toISOString(),
+    });
+    setSosOpen(true);
   }
-  const services = getEmergencyServices(lang);
+
+  async function copyShareText(explicitText?: string) {
+    const text = explicitText ?? sharePayload?.text;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (mountedRef.current) {
+        setShareState("copied");
+        window.setTimeout(() => {
+          if (mountedRef.current) setShareState("idle");
+        }, 3000);
+      }
+    } catch {
+      if (mountedRef.current) setShareState("idle");
+    }
+  }
 
   async function shareLocation() {
-    if (!location) return;
-    const text = location.label
-      ? `My location: ${formatCoords(location.coords)} (${location.label})`
-      : `My location: ${formatCoords(location.coords)}`;
+    let activeFix = gpsFix;
+    if (!activeFix && typeof navigator !== "undefined" && navigator.geolocation) {
+      activeFix = await acquireGpsFix(10000);
+    }
+    if (!mountedRef.current) return;
+
+    const payload = buildLocationSharePayload({
+      gpsFix: activeFix,
+      selectedLocation: location,
+      locale: lang,
+    });
+    if (!payload) return;
+
     try {
       if (navigator.share) {
-        await navigator.share({ text });
+        await navigator.share({
+          title: "Matsya GPS Location",
+          text: payload.text,
+          url: payload.mapsUrl,
+        });
         if (mountedRef.current) setShareState("shared");
       } else {
-        await navigator.clipboard.writeText(text);
-        if (mountedRef.current) setShareState("copied");
+        await copyShareText(payload.text);
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
-      try {
-        await navigator.clipboard.writeText(text);
-        if (mountedRef.current) setShareState("copied");
-      } catch {
-        if (mountedRef.current) setShareState("idle");
-      }
+      await copyShareText(payload.text);
     }
   }
+
+  const services = getEmergencyServices(lang);
+  const accuracyText = formatAccuracyMeters(gpsFix?.accuracyM);
+  const speedText = formatSpeedReadout(gpsFix?.speedMps);
+  const headingText = formatHeadingReadout(gpsFix?.headingDeg);
 
   return (
     <AppShell>
       <SEO
         title="Maritime Emergency SOS & Coastal Services | Matsya"
-        description="24x7 Marine distress SOS beacon logging, Coast Guard MRCC helpline directory, and state fisheries welfare services."
+        description="24x7 Marine distress SOS beacon logging, high-accuracy GPS location sharing, Coast Guard MRCC helpline directory, and state fisheries welfare services."
       />
       <h1 className="text-xl font-semibold text-foreground">{t("svc.title")}</h1>
 
+      {/* Emergency SOS & Direct Rescue Card */}
       <div className="mt-4 rounded-md border border-danger/40 bg-danger-surface p-4 shadow-sm">
         <p className="text-sm font-bold text-danger">{t("svc.sos")}</p>
         <p className="mt-1 text-sm font-medium text-foreground/90">{t("svc.sosConfirm")}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Matsya does not dispatch rescue services. In a life-threatening emergency, call{" "}
+          <a href="tel:112" className="font-semibold underline">
+            112
+          </a>{" "}
+          or Indian Coast Guard{" "}
+          <a href="tel:1554" className="font-semibold underline">
+            1554
+          </a>{" "}
+          directly.
+        </p>
+
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <a
             href="tel:112"
@@ -81,32 +237,239 @@ export default function ServicesPage() {
             <PhoneCall className="size-4" aria-hidden />
             <span>112</span>
           </a>
+          <a
+            href="tel:1554"
+            className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md border border-destructive/40 bg-card text-sm font-bold text-destructive transition hover:bg-muted shadow-sm"
+          >
+            <PhoneCall className="size-4" aria-hidden />
+            <span>1554 (Coast Guard)</span>
+          </a>
           <button
+            type="button"
             className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md bg-danger px-4 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-50 shadow-sm"
-            onClick={openEmergency}
+            onClick={() => void openEmergency()}
             disabled={gpsBusy}
           >
             <Radio className="size-4" aria-hidden />
             <span>{gpsBusy ? t("loc.searching") : t("svc.transmitSos")}</span>
           </button>
-          <button
-            className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-semibold text-card-foreground transition hover:bg-muted disabled:opacity-50 shadow-sm"
-            onClick={shareLocation}
-            disabled={!location}
-          >
-            <Share2 className="size-4 text-secondary" aria-hidden />
-            <span className="text-foreground">{t("svc.shareLocation")}</span>
-          </button>
         </div>
-        {location && <p className="mt-3 text-sm">{copy.selected}: {location.label || formatCoords(location.coords)} · {formatCoords(location.coords)}. {copy.confirmLocation} <button className="min-h-11 underline" disabled={gpsBusy} onClick={openGpsEmergency}>{copy.useGps}</button></p>}
-        {shareState === "copied" && (
-          <p className="mt-2 text-xs text-muted-foreground" role="status">
-            {t("svc.copied")}
-          </p>
-        )}
       </div>
 
-      {gpsError && <p role="alert">{t("loc.unavailable")} · <a className="underline" href="tel:112">{t("svc.call")} 112</a></p>}
+      {/* High-Accuracy GPS & Share My Location Card (C1) */}
+      <section
+        aria-label="Share my location"
+        className="mt-4 rounded-md border border-border bg-card p-4 text-card-foreground shadow-xs"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+              <Crosshair className="size-4 text-teal-500" aria-hidden />
+              <span>{t("svc.shareLocation")}</span>
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Uses high-accuracy device GPS when available instead of your selected city centre.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void acquireGpsFix(15000)}
+            disabled={gpsBusy}
+            className="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md border border-teal-500/40 bg-teal-500/10 px-3 text-xs font-semibold text-teal-600 transition hover:bg-teal-500/20 disabled:opacity-50 dark:text-teal-300"
+          >
+            <RefreshCw className={`size-3.5 ${gpsBusy ? "animate-spin" : ""}`} aria-hidden />
+            <span>{gpsBusy ? t("loc.searching") : gpsFix ? "Refresh GPS" : "Get GPS fix"}</span>
+          </button>
+        </div>
+
+        {/* Selected place shown separately from device GPS fix */}
+        {location && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+            <div className="flex min-w-0 items-center gap-2">
+              <MapPin className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="font-medium text-muted-foreground">Selected place:</span>
+              <span className="truncate font-semibold text-foreground">
+                {location.label || formatPreciseCoords(location.coords.lat, location.coords.lon)}
+              </span>
+            </div>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {formatPreciseCoords(location.coords.lat, location.coords.lon)}
+            </span>
+          </div>
+        )}
+
+        {/* Live high-accuracy GPS telemetry readout */}
+        {gpsFix ? (
+          <div className="mt-3 space-y-2 rounded-md border border-teal-500/30 bg-teal-500/5 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 dark:text-teal-300">
+                <span className="size-2 rounded-full bg-teal-500" aria-hidden />
+                {copy.gps}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {formatFixTimestamp(gpsFix.timestamp, lang)}
+                {fixQuality ? ` · ${formatFixAge(fixQuality.ageSeconds)}` : ""}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="rounded border border-border/70 bg-background/80 px-3 py-2">
+                <p className="text-[11px] font-medium text-muted-foreground">
+                  Coordinates (6 decimals)
+                </p>
+                <p className="mt-0.5 font-mono text-sm font-semibold text-foreground">
+                  {formatPreciseCoords(gpsFix.lat, gpsFix.lon)}
+                </p>
+              </div>
+              <div className="rounded border border-border/70 bg-background/80 px-3 py-2">
+                <p className="text-[11px] font-medium text-muted-foreground">Accuracy radius</p>
+                <p className="mt-0.5 text-sm font-semibold text-foreground">
+                  {accuracyText ?? "Unavailable"}
+                </p>
+              </div>
+              {speedText && (
+                <div className="rounded border border-border/70 bg-background/80 px-3 py-2">
+                  <p className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                    <Gauge className="size-3" aria-hidden />
+                    <span>Speed</span>
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold text-foreground">{speedText}</p>
+                </div>
+              )}
+              {headingText && (
+                <div className="rounded border border-border/70 bg-background/80 px-3 py-2">
+                  <p className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                    <Compass className="size-3" aria-hidden />
+                    <span>Heading</span>
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold text-foreground">{headingText}</p>
+                </div>
+              )}
+            </div>
+
+            {fixQuality && fixQuality.warnings.length > 0 && (
+              <div
+                role="status"
+                className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200"
+              >
+                {fixQuality.warnings.map((warning) => (
+                  <p key={warning} className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+                    <span>{warning}</span>
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Tap <strong>Get GPS fix</strong> to lock your exact coordinates with accuracy in metres,
+            speed, heading, and timestamp.
+          </p>
+        )}
+
+        {/* Clear GPS error handling (permission denied / unavailable / timeout) */}
+        {gpsError && (
+          <div
+            role="alert"
+            className="mt-3 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+          >
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <div className="min-w-0 space-y-1">
+              <p className="font-semibold">{gpsError.message}</p>
+              <p className="text-foreground/80">
+                {location
+                  ? `You can still share your selected place (${location.label || formatPreciseCoords(location.coords.lat, location.coords.lon)}) or call 112 / 1554.`
+                  : "You can still call 112 or 1554 directly."}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Share & Copy action bar */}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void shareLocation()}
+            disabled={!sharePayload && (typeof navigator === "undefined" || !navigator.geolocation)}
+            className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md bg-secondary px-3 text-xs font-semibold text-secondary-foreground transition hover:brightness-110 disabled:opacity-50 sm:flex-none"
+          >
+            <Share2 className="size-4" aria-hidden />
+            <span>{t("svc.shareLocation")}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void copyShareText()}
+            disabled={!sharePayload}
+            className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-semibold text-foreground transition hover:bg-muted disabled:opacity-50"
+          >
+            {shareState === "copied" ? (
+              <Check className="size-3.5 text-emerald-500" aria-hidden />
+            ) : (
+              <Copy className="size-3.5" aria-hidden />
+            )}
+            <span>{shareState === "copied" ? t("svc.copied") : "Copy location"}</span>
+          </button>
+
+          {sharePayload && (
+            <>
+              <a
+                href={sharePayload.mapsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-semibold text-foreground transition hover:bg-muted"
+              >
+                <ExternalLink className="size-3.5" aria-hidden />
+                <span>Google Maps</span>
+              </a>
+              <a
+                href={sharePayload.whatsappUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+              >
+                <MessageCircle className="size-3.5" aria-hidden />
+                <span>WhatsApp</span>
+              </a>
+              <a
+                href={sharePayload.smsUrl}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-semibold text-foreground transition hover:bg-muted"
+              >
+                <MessageSquare className="size-3.5" aria-hidden />
+                <span>SMS</span>
+              </a>
+            </>
+          )}
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+          <span>
+            {sharePayload?.target.source === "gps"
+              ? `Ready to share device GPS fix (${formatPreciseCoords(sharePayload.target.lat, sharePayload.target.lon)}).`
+              : location
+                ? "No GPS fix yet — tapping Share will request device GPS first, or fall back to your selected place."
+                : "Tap Get GPS fix to share your coordinates."}
+          </span>
+          {location && !gpsFix && (
+            <button
+              type="button"
+              className="underline hover:text-foreground"
+              disabled={gpsBusy}
+              onClick={() => void openGpsEmergency()}
+            >
+              {copy.useGps}
+            </button>
+          )}
+        </div>
+
+        {shareState === "shared" && (
+          <p className="mt-2 text-xs text-emerald-600 dark:text-emerald-400" role="status">
+            Location shared.
+          </p>
+        )}
+      </section>
+
       {emergencyCoords && sosOpen && (
         <EmergencySOSModal
           isOpen={sosOpen}
@@ -120,7 +483,7 @@ export default function ServicesPage() {
 
       <ul className="mt-4 space-y-3">
         {services.map((s) => (
-          <li key={s.id} className="rounded-md border border-border bg-card text-card-foreground p-4 shadow-xs">
+          <li key={s.id} className="rounded-md border border-border bg-card p-4 text-card-foreground shadow-xs">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-foreground">{s.name}</h2>
