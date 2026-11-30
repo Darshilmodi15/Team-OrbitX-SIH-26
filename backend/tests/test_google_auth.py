@@ -58,6 +58,16 @@ def test_google_transport_failure_is_not_invalid_credentials():
     assert response.status_code == 503
 
 
+def test_google_login_reports_missing_backend_client_configuration():
+    with patch.dict("os.environ", {"GOOGLE_CLIENT_ID": ""}):
+        response = TestClient(app).post(
+            "/api/auth/google",
+            json={"google_token": "test-only-google-token-0001"},
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Google sign-in is not configured on the backend (GOOGLE_CLIENT_ID)."
+
+
 def register(email):
     from tests.auth_helpers import next_test_phone
     response = TestClient(app).post(

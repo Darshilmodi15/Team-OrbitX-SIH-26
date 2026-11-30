@@ -279,7 +279,10 @@ def login_with_google(request: GoogleLoginRequest, req: Request):
     rate_limiter.check("auth_google", client_ip, limit=30, window_seconds=60)
     google_client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
     if not google_client_id:
-        raise HTTPException(status_code=503, detail="Google sign-in is not configured.")
+        raise HTTPException(
+            status_code=503,
+            detail="Google sign-in is not configured on the backend (GOOGLE_CLIENT_ID).",
+        )
     from google.oauth2 import id_token
     from google.auth.transport import requests as google_requests
     from google.auth.exceptions import GoogleAuthError, TransportError

@@ -4,12 +4,14 @@ ORCA uses Google Identity Services in the login page and verifies the returned I
 
 ## Configuration
 
-- Vercel frontend: `VITE_GOOGLE_CLIENT_ID` (public Web OAuth client ID).
-- Render backend: `GOOGLE_CLIENT_ID`, set to the same ID.
+- Frontend build environment: `VITE_GOOGLE_CLIENT_ID` (public Web OAuth client ID).
+- Render backend: `GOOGLE_CLIENT_ID`, set to the exact same ID. The Render blueprint declares both values as manually configured environment variables; add the ID to both services and redeploy after changing it.
 - Google Cloud OAuth client: authorize `https://team-orbit-x-sih-26.vercel.app` as a JavaScript origin. Add only the development origins you actually use. Preview domains need separate authorized origins if Google sign-in is tested there.
 - Run `python -m alembic upgrade head` before starting the backend; revision `0006_google_identity` adds a nullable unique Google subject binding. The Render build command already runs migrations.
 
 No Google client secret is required by this ID-token flow. Never place a client secret in a `VITE_` variable.
+
+The Google button can appear when the frontend ID is configured even if the backend ID is missing. In that case `/api/auth/google` returns `503` with a `GOOGLE_CLIENT_ID` configuration message. A transient Google verification network failure also returns `503`, but is separately logged as a retryable provider outage.
 
 ## Account handling
 

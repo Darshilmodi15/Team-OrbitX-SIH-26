@@ -4,7 +4,7 @@ import pytest
 
 from app.db.models import User
 from app.db.session import get_db_context
-from app.services.auth.auth_service import AuthService
+from app.services.auth.auth_service import AuthService, hash_password, verify_password
 from app.services.auth.demo_accounts import (
     get_bootstrap_portal_accounts_from_env,
     get_demo_accounts_from_env,
@@ -77,3 +77,46 @@ def test_bootstrap_portal_accounts_enforces_password_strength_in_production(monk
         assert officer is not None and officer.role == "GOVERNMENT" and officer.email_verified is True
         # Demo fisherman must NOT exist in production
         assert db.query(User).filter(User.id == "USR-DEMO-01").first() is None
+
+
+def test_bootstrap_seed_refreshes_existing_portal_password_and_role(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_EMAIL", "ops-admin@matsya.app")
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_PASSWORD", "NewStrongBootstrapAdmin!2026")
+    monkeypatch.setenv("BOOTSTRAP_OFFICER_EMAIL", "")
+    monkeypatch.setenv("BOOTSTRAP_OFFICER_PASSWORD", "")
+    old_hash, old_salt = hash_password("OldStrongBootstrapAdmin!2026")
+
+    with get_db_context() as db:
+        db.add(
+            User(
+                id="USR-PORTAL-ADMIN-01",
+                name="Existing Admin",
+                email="ops-admin@matsya.app",
+                password_hash=old_hash,
+                password_salt=old_salt,
+                role="USER",
+                email_verified=False,
+            )
+        )
+
+    seed_database(skip_init=True)
+    with get_db_context() as db:
+        admin = db.query(User).filter(User.email == "ops-admin@matsya.app").one()
+        assert admin.role == "SUPER_ADMIN"
+        assert admin.email_verified is True
+        assert verify_password("NewStrongBootstrapAdmin!2026", admin.password_hash, admin.password_salt)
+        assert not verify_password("OldStrongBootstrapAdmin!2026", admin.password_hash, admin.password_salt)
+
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    response = TestClient(app).post(
+        "/api/auth/login",
+        json={
+            "email_or_phone": "ops-admin@matsya.app",
+            "password": "NewStrongBootstrapAdmin!2026",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["user"]["role"] == "SUPER_ADMIN"

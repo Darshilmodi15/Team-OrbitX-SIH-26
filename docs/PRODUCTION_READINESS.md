@@ -12,7 +12,7 @@ This inventory distinguishes intentional demo/test fixtures from values that mus
 | Sarvam and Bhashini credentials | `SARVAM_API_KEY`, `BHASHINI_*`, `ULCA_API_KEY` | Store in the deployment secret manager. Do not expose them through `VITE_*` variables. |
 | Weather, ocean, alert, and map providers | Backend provider settings and `.env.example` | Configure provider URLs, credentials, timeout, and freshness settings per environment. |
 | Database and Redis | `DATABASE_URL`, `REDIS_URL` | Use managed production services and run migrations before serving traffic. |
-| Google authentication | `VITE_GOOGLE_CLIENT_ID` and backend Google auth route | Configure both sides only after server-side ID-token verification is enabled; the endpoint intentionally returns unavailable until then. |
+| Google authentication | `VITE_GOOGLE_CLIENT_ID` (frontend) and `GOOGLE_CLIENT_ID` (Render backend) | Set both to the same Google Web OAuth client ID and redeploy. A missing backend value makes `/api/auth/google` return 503 even if the frontend button is visible. |
 
 ## Intentional defaults and fixtures
 
@@ -20,7 +20,7 @@ This inventory distinguishes intentional demo/test fixtures from values that mus
 | --- | --- | --- |
 | Mumbai/Mumbai Port (`18.9220, 72.8347`) | Marine API defaults, onboarding/demo flows, tests | Demo and fallback coordinates. Production requests should provide the user's verified location. |
 | Dahanu (`19.9700, 72.7300`) | `POST /api/demo/dahanu` | Guided SIH demo fixture; do not use as a live user location. |
-| Demo & portal seed credentials | Env vars (`SEED_DEMO_*_PASSWORD`, `BOOTSTRAP_ADMIN_*`, `BOOTSTRAP_OFFICER_*`) | No default passwords live in source code. Demo account seeding is disabled in production and requires explicit non-production env vars locally. |
+| Demo & portal seed credentials | Env vars (`SEED_DEMO_*_PASSWORD`, `BOOTSTRAP_ADMIN_*`, `BOOTSTRAP_OFFICER_*`) | No default passwords live in source code. Demo account seeding is disabled in production and requires explicit non-production env vars locally. Re-run `python -m seed.seed_database` after changing a configured production bootstrap password so the existing account is updated. |
 | Local origins (`localhost:8000`, `localhost:5173`, `localhost:3000`) | Local env examples, tests, and development error messages | Expected for local development only. |
 | Synthetic marine observations and advisories | Agent/provider fallback modules and tests | Must be labelled as fallback/simulated data in user-facing responses; never present them as live INCOIS observations. |
 

@@ -18,7 +18,7 @@ import uuid
 # Ensure backend root is on sys.path
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 
 from app.core.brand import DEMO_ADMIN_EMAIL, DEMO_FISHERMAN_EMAIL, DEMO_OFFICER_EMAIL
@@ -58,6 +58,7 @@ def seed_database(skip_init: bool = False):
     demo_accounts = get_demo_accounts_from_env(app_env)
     bootstrap_accounts = get_bootstrap_portal_accounts_from_env(app_env)
     accounts_to_seed = demo_accounts + bootstrap_accounts
+    bootstrap_account_ids = {account["id"] for account in bootstrap_accounts}
 
     # Pre-hash slow bcrypt credentials outside the write transaction so SQLite write locks stay brief
     prehashed_credentials = {}
@@ -70,9 +71,12 @@ def seed_database(skip_init: bool = False):
                 )
             ).all()
         existing_ids = {row[0] for row in existing_rows}
-        existing_emails = {row[1] for row in existing_rows}
+        existing_emails = {row[1].lower() for row in existing_rows if row[1]}
         for acc in accounts_to_seed:
-            if acc["id"] not in existing_ids and acc["email"] not in existing_emails:
+            if (
+                acc["id"] in bootstrap_account_ids
+                or (acc["id"] not in existing_ids and acc["email"].lower() not in existing_emails)
+            ):
                 prehashed_credentials[acc["id"]] = hash_password(acc["password"])
 
     with get_db_context() as db:
@@ -115,9 +119,26 @@ def seed_database(skip_init: bool = False):
             for acc in accounts_to_seed:
                 try:
                     with db.begin_nested():
-                        existing = db.query(User).filter(
-                            or_(User.email == acc["email"], User.id == acc["id"])
+                        existing_by_id = db.query(User).filter(User.id == acc["id"]).first()
+                        existing_by_email = db.query(User).filter(
+                            func.lower(User.email) == acc["email"].lower()
                         ).first()
+                        if (
+                            existing_by_id
+                            and (not existing_by_id.email or existing_by_id.email.lower() != acc["email"].lower())
+                        ):
+                            raise RuntimeError(
+                                f"Configured seed account {acc['id']} conflicts with an existing user ID."
+                            )
+                        if (
+                            existing_by_id
+                            and existing_by_email
+                            and existing_by_id.id != existing_by_email.id
+                        ):
+                            raise RuntimeError(
+                                f"Configured seed account {acc['id']} conflicts with an existing email account."
+                            )
+                        existing = existing_by_id or existing_by_email
                         if not existing:
                             pwd_hash, salt = prehashed_credentials.get(
                                 acc["id"]
@@ -180,6 +201,15 @@ def seed_database(skip_init: bool = False):
                                     updated_at=now,
                                 )
                                 db.add(gov_user)
+                        elif acc["id"] in bootstrap_account_ids:
+                            pwd_hash, salt = prehashed_credentials[acc["id"]]
+                            now = datetime.now(timezone.utc)
+                            existing.password_hash = pwd_hash
+                            existing.password_salt = salt
+                            existing.role = acc["role"]
+                            existing.email_verified = True
+                            existing.email_verified_at = existing.email_verified_at or now
+                            existing.updated_at = now
                 except IntegrityError:
                     pass
 
