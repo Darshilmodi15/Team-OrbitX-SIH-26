@@ -32,6 +32,8 @@ services:
         value: resend
       - key: RESEND_API_KEY
         sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
       - key: EMAIL_FROM
         value: Matsya <noreply@matsya.app>
       - key: EMAIL_REPLY_TO
@@ -63,5 +65,7 @@ services:
           type: web
           name: orca-backend
           property: host
+      - key: VITE_GOOGLE_CLIENT_ID
+        sync: false
 
 
