@@ -782,7 +782,7 @@ class AuthService:
                     db.query(User)
                     .options(joinedload(User.government_profile), joinedload(User.preferences))
                     .filter(User.google_subject == subject)
-                    .with_for_update()
+                    .with_for_update(of=User)
                     .first()
                 )
                 if db_user is None:
@@ -790,7 +790,7 @@ class AuthService:
                         db.query(User)
                         .options(joinedload(User.government_profile), joinedload(User.preferences))
                         .filter(func.lower(User.email) == email_clean)
-                        .with_for_update()
+                        .with_for_update(of=User)
                         .first()
                     )
                     if db_user is not None:

@@ -51,6 +51,21 @@ def test_database_failure_never_creates_memory_user_or_session():
     assert CLAIMS["email"] not in auth_service._lookup
 
 
+def test_google_account_row_lock_is_postgresql_safe_with_joined_profiles():
+    from sqlalchemy import select
+    from sqlalchemy.dialects import postgresql
+    from sqlalchemy.orm import joinedload
+
+    statement = (
+        select(User)
+        .options(joinedload(User.government_profile), joinedload(User.preferences))
+        .where(User.google_subject == "google-subject-1")
+        .with_for_update(of=User)
+    )
+    sql = str(statement.compile(dialect=postgresql.dialect()))
+    assert sql.endswith("FOR UPDATE OF users")
+
+
 def test_google_transport_failure_is_not_invalid_credentials():
     from google.auth.exceptions import TransportError
     with patch.dict("os.environ", {"GOOGLE_CLIENT_ID": CLIENT}), patch("google.oauth2.id_token.verify_oauth2_token", side_effect=TransportError("offline")):
