@@ -709,6 +709,13 @@ export default function AssistantPage() {
       }
       if (!retry && retryRequest.current)
         retryRequest.current.requestedTime = snapshot?.request.requested_time;
+      const priorHistory = (
+        threads.find((th) => th.id === targetThreadId)?.messages ?? []
+      )
+        .filter((m) => m.id !== userMsg.id)
+        .slice(-10)
+        .map((m) => ({ role: m.role, text: m.text }));
+
       const res = await sendChatMessage({
         message: question,
         ...(location
@@ -717,6 +724,7 @@ export default function AssistantPage() {
         date: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
         language: retryRequest.current?.language || lang || "auto",
         session_id: targetThreadId,
+        history: priorHistory,
         request_id: requestId,
         snapshot_id: greeting ? undefined : snapshot?.snapshot_id,
         requested_time: greeting

@@ -51,6 +51,40 @@ def get_compass_cardinal(deg: Optional[float], lang: str = "en") -> str:
     return names[idx % 8]
 
 
+_USER_GREETING_ONLY_RE = re.compile(
+    r"^(?:hello|hi|hey|good morning|good afternoon|good evening|namaste|namaskar|"
+    r"નમસ્તે|નમસ્કાર|હેલો|नमस्ते|नमस्कार|வணக்கம்|നമസ്കാരം|নমস্কার|నమస్కారం|ನಮಸ್ಕಾರ|ନମସ୍କାର|ਸਤ ਸ੍ਰੀ ਅਕਾਲ)[!.?\s]*$",
+    re.I,
+)
+
+_LEADING_GREETING_RE = re.compile(
+    r"^(?:"
+    r"(?:hello|hi(?:\s+there)?|hey|greetings|welcome(?:\s+to\s+matsya)?|"
+    r"good\s+(?:morning|afternoon|evening)|namaste|namaskar(?:am)?|"
+    r"નમસ્તે|નમસ્કાર|હેલો|नमस्ते|नमस्कार|வணக்கம்|നമസ്കാരം|নমস্কার|నమస్కారం|ನಮಸ್ಕಾರ|ନମସ୍କାର|ਸਤ\s+ਸ੍ਰੀ\s+ਅਕਾਲ)"
+    r"(?:\s+(?:captain|fisher|friend|again|there|जी|ભાઈ|બહેન|दोस्त|साथी))?"
+    r"[\s,!।.|:-]+"
+    r")+",
+    re.I,
+)
+
+
+def strip_repeated_greeting(text: str, user_query: str, has_prior_turns: bool) -> str:
+    """Remove accidental repeated opening greetings on continuing conversation turns."""
+    if not text or not has_prior_turns:
+        return text
+    if _USER_GREETING_ONLY_RE.fullmatch((user_query or "").strip()):
+        return text
+    match = _LEADING_GREETING_RE.match(text)
+    if not match:
+        return text
+    remainder = text[match.end():].lstrip()
+    # Only strip if meaningful answer body remains
+    if len(remainder) >= 12:
+        return remainder
+    return text
+
+
 class DialogueSynthesizer:
     """
     Intelligent conversational synthesis engine for Matsya (powered by ORCA).
@@ -67,6 +101,7 @@ class DialogueSynthesizer:
         location_title: str,
         target_lang: str = "en",
         history: Optional[List[Dict[str, str]]] = None,
+        conversation_id: Optional[str] = None,
     ) -> str:
         """
         Synthesizes a detailed, natural, explainable conversational response.
@@ -82,6 +117,7 @@ class DialogueSynthesizer:
                 target_lang=target_lang,
                 history=history,
                 api_key=gemini_key,
+                conversation_id=conversation_id,
             )
             if llm_reply:
                 return llm_reply
@@ -101,6 +137,7 @@ class DialogueSynthesizer:
         target_lang: str,
         history: Optional[List[Dict[str, str]]],
         api_key: str,
+        conversation_id: Optional[str] = None,
     ) -> Optional[str]:
         """Calls Google Gemini model to produce natural conversational response."""
         w = evidence.weather
@@ -126,18 +163,34 @@ class DialogueSynthesizer:
         if evidence.marine_snapshot:
             recs_summary = "Maintain VHF [[radio.distress_channel]] watch and carry certified life jackets."
 
+        has_prior_turns = bool(history)
         history_text = ""
         if history:
             turns = []
-            for h in history[-6:]:
+            for h in history[-8:]:
                 role = "User" if h.get("role") == "user" else "Assistant"
                 turns.append(f"{role}: {h.get('text', '')}")
             history_text = "\n".join(turns)
+
+        if has_prior_turns:
+            turn_greeting_rule = (
+                "CONVERSATION TURN STATE: Continuing thread (this is NOT the first message). "
+                "DO NOT greet the user (no 'Hello', 'Hi', 'Namaste', 'Namaskar', 'Welcome', 'Good morning/evening', etc.) "
+                "and DO NOT re-introduce yourself or Matsya unless the user explicitly asks who you are. "
+                "Start directly with the answer to the user's latest message."
+            )
+        else:
+            turn_greeting_rule = (
+                "CONVERSATION TURN STATE: First message in a new thread. "
+                "Greet briefly at most once if natural or if the user greeted you; otherwise answer directly and concisely."
+            )
 
         persona = get_assistant_persona(target_lang)
         system_instruction = f"""You are {persona['prompt_name']}, the marine decision-support assistant for {APP_NAME} (powered by {ENGINE_NAME}), serving coastal fishermen, vessel operators, and maritime agencies across all of India's coastal states and union territories.
 When introducing yourself or referring to yourself, use the name {persona['prompt_name']} and refer to the product as {APP_NAME}. Never refer to the product as 'ORCA Marine AI' or 'Matsya Marine AI'.
 Your goal is to provide intelligent, genuine, natural, and helpful advice grounded in the supplied evidence and its actual source.
+
+{turn_greeting_rule}
 
 CURRENT LOCATION: {location_title}
 CURRENT DATE: {evidence.date}
@@ -182,7 +235,10 @@ Do not claim live sensor readings, satellite rasters, rescue dispatch or verifie
 PFZ availability when the snapshot does not support them.
 """
 
-        prompt = f"""Conversation History:
+        prompt = f"""Conversation ID: {conversation_id or "new"}
+Turn Status: {"Continuing conversation (do not greet again)" if has_prior_turns else "First message in thread"}
+
+Conversation History:
 {history_text if history_text else "None (New conversation)"}
 
 User's Latest Query: {user_query} (English interpretation: {english_query})
@@ -265,6 +321,7 @@ Generate the complete, natural response in language '{target_lang}':"""
                                 text = cls._resolve_measurements((repaired.text or "").strip(), evidence.marine_snapshot)
                                 if not text:
                                     raise ProviderUnavailable("EMPTY_RESPONSE")
+                        text = strip_repeated_greeting(text, user_query, has_prior_turns)
                         fallback = model_name != preferred_model
                         record("gemini", success=True, http_status=200, model=model_name, mode="fallback" if fallback else "live")
                         return SynthesisText(text, model_name, fallback)

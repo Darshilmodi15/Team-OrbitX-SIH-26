@@ -68,12 +68,21 @@ def process_snapshot_chat(request, user, db, provider, history):
     if snap:
         trace.append({"stage":"Risk assessment", "provider":"Matsya risk engine (powered by ORCA)", "status":"snapshot_result",
                       "latency_ms":None, "timestamp":snap.provenance["retrieved_at"], "detail":snap.risk["level"]})
+    effective_history = list(history or [])
+    if not effective_history and getattr(request, "history", None):
+        effective_history = [
+            {"role": item.role, "text": item.text}
+            for item in request.history[-12:]
+            if getattr(item, "text", None)
+        ]
+
     location_title = (f"{snap.location.name}; requested time {snap.request.requested_time}" if snap else
         "No marine evidence requested for this conversational turn. Do not infer whether the user has a saved location." if general or definition else
         "No marine evidence available. Give general explanations only; ask for a saved location before local advice.")
     answer = DialogueSynthesizer.synthesize_response(user_query=request.message, english_query=english,
         detected_intent=intent, evidence=evidence, location_title=location_title,
-        target_lang=decision.response_language, history=history if snap else [])
+        target_lang=decision.response_language, history=effective_history,
+        conversation_id=request.session_id)
     event("Response generation", getattr(answer, "model", None) or "Configured language model", detail=decision.response_language)
     result = {"language":decision.response_language, "language_name":SUPPORTED_LANGUAGES.get(decision.response_language, decision.response_language),
         "original_message":request.message, "english_query":english, "answer":str(answer),
