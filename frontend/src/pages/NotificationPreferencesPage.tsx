@@ -6,6 +6,10 @@ import { SEO } from "@/components/SEO";
 import { useI18n } from "@/lib/orca/i18n";
 import { notificationPrefsCopy } from "@/lib/orca/notification-prefs-copy";
 import {
+  getBrowserNotificationPermission,
+  setBrowserChatNotificationsEnabled,
+} from "@/lib/orca/browser-notifications";
+import {
   fetchNotificationPreferences,
   updateNotificationPreferences,
   type NotificationPreferencesResponse,
@@ -20,6 +24,9 @@ export default function NotificationPreferencesPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [browserPermission, setBrowserPermission] = useState(() =>
+    getBrowserNotificationPermission(),
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -27,6 +34,7 @@ export default function NotificationPreferencesPage() {
       .then((data) => {
         if (!cancelled) {
           setPrefs(data);
+          setBrowserChatNotificationsEnabled(data.browser_chat_notifications_enabled);
           setError(null);
         }
       })
@@ -52,6 +60,24 @@ export default function NotificationPreferencesPage() {
     try {
       const updated = await updateNotificationPreferences({ [field]: nextValue });
       setPrefs(updated);
+      if (field === "browser_chat_notifications_enabled") {
+        setBrowserChatNotificationsEnabled(updated.browser_chat_notifications_enabled);
+        if (
+          updated.browser_chat_notifications_enabled &&
+          typeof window !== "undefined" &&
+          typeof window.Notification === "function" &&
+          window.Notification.permission === "default"
+        ) {
+          try {
+            const perm = await window.Notification.requestPermission();
+            setBrowserPermission(perm);
+          } catch {
+            // user dismissed or browser blocked prompt
+          }
+        } else {
+          setBrowserPermission(getBrowserNotificationPermission());
+        }
+      }
       setSavedNotice(true);
     } catch {
       setError(copy.loadError);
@@ -171,6 +197,11 @@ export default function NotificationPreferencesPage() {
                     {copy.browserChatTitle}
                   </label>
                   <p className="text-xs text-muted-foreground">{copy.browserChatDesc}</p>
+                  {browserPermission === "denied" && (
+                    <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                      Browser notifications are currently blocked in your browser site settings.
+                    </p>
+                  )}
                 </div>
                 <button
                   id="pref-browser-chat"

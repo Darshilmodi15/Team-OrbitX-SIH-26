@@ -45,6 +45,11 @@ import { MatsyaLogo } from "@/components/orca/Logo";
 import { MatsyaLoader } from "@/components/orca/MatsyaLoader";
 import { SEO } from "@/components/SEO";
 import { useI18n } from "@/lib/orca/i18n";
+import {
+  notifyChatAnswerReady,
+  promptNotificationPermissionAfterFirstChat,
+  setBrowserChatNotificationsEnabled,
+} from "@/lib/orca/browser-notifications";
 import { chatCopy } from "@/lib/orca/ui-copy";
 import { useSession } from "@/lib/orca/session";
 import {
@@ -515,6 +520,24 @@ export default function AssistantPage() {
     };
   }, [mapSnapshotId, mapContextKey, location?.coords.lat, location?.coords.lon, adopt]);
 
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    void import("@/services/api")
+      .then((api) => api.fetchNotificationPreferences?.())
+      .then((prefs) => {
+        if (!cancelled && prefs && typeof prefs.browser_chat_notifications_enabled === "boolean") {
+          setBrowserChatNotificationsEnabled(prefs.browser_chat_notifications_enabled);
+        }
+      })
+      .catch(() => {
+        // best-effort sync; local preference remains fallback
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
   async function createNewThread() {
     stopAudio();
     if (requestInFlightRef.current) return;
@@ -696,6 +719,7 @@ export default function AssistantPage() {
 
       setInput("");
       setIsThinking(true);
+      const chatStartedAt = Date.now();
 
       let snapshot = marine.snapshot;
       const greeting =
@@ -800,6 +824,12 @@ export default function AssistantPage() {
         }
         return prev;
       });
+      notifyChatAnswerReady({
+        answerPreview: botMsg.text,
+        elapsedMs: Date.now() - chatStartedAt,
+        title: `${persona.display} · ${APP_NAME}`,
+      });
+      void promptNotificationPermissionAfterFirstChat();
       return { text: botMsg.text, language: botMsg.evidence?.language };
     } catch (err) {
       console.warn("Chat request failed", err);
