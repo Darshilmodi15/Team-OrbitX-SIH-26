@@ -1,0 +1,26 @@
+# Third-Party Data Sources & Open-Source Attributions
+
+Matsya (powered by ORCA) incorporates or queries data and open-source software
+from the following providers and projects. All trademarks, datasets, and
+licenses belong to their respective owners.
+
+## Marine & Geographic Data Sources
+
+| Provider | Dataset / Role | License / Terms |
+|---|---|---|
+| **INCOIS** (Indian National Centre for Ocean Information Services) | Ocean State Forecast (OSF / WaveWatch III) wave and wind forecasts, coastal advisories, and PFZ sector taxonomy | Public Indian government ocean information services (`https://incois.gov.in`); attribution required, not an official navigational replacement. |
+| **Open-Meteo** | Marine wave, swell, sea-surface temperature, ocean current, and coastal weather forecasts (supplementing INCOIS where fields are unavailable) | CC BY 4.0 for non-commercial use (`https://open-meteo.com/en/terms`). |
+| **VLIZ Marine Regions** (Flanders Marine Institute) | Indian Exclusive Economic Zone (`MRGID 8480`) and maritime boundary GeoJSON reference datasets (`data/marine_regions/`) | CC BY 4.0 (`https://www.marineregions.org`). |
+| **Natural Earth** | Public-domain coastline and geographic reference boundaries | Public Domain (`https://www.naturalearthdata.com`). |
+| **OpenStreetMap Contributors** | Base coastal map tiles and place-name geocoding (Nominatim) | Open Database License (ODbL) (`https://www.openstreetmap.org/copyright`). |
+
+## Language, AI & Cloud Services
+
+- **Sarvam AI** and **Bhashini (MeitY ULCA / Dhruva)** — Indian regional language translation, speech-to-text, and text-to-speech.
+- **Google Gemini API** — Conversational synthesis grounded strictly in retrieved marine snapshots.
+- **Resend** — Transactional and security email delivery.
+
+## Key Open-Source Libraries
+
+- **Frontend:** React, React Router, Vite, TypeScript, Tailwind CSS, TanStack Query, Leaflet, Lucide Icons, Driver.js, Vitest, Playwright, Oxlint.
+- **Backend:** FastAPI, Uvicorn, Pydantic, SQLAlchemy, Alembic, Psycopg, Bcrypt, HTTPX, Shapely, Redis-py, Pytest.
