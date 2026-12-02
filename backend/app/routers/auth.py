@@ -214,17 +214,30 @@ def login_user(request: LoginRequest, req: Request, background_tasks: Background
     Authenticates user via email/mobile number and password.
     Unverified email accounts are required to verify via OTP before receiving a session token.
     """
+    from app.services.auth.failed_logins import record_failed_login
     from app.services.notifications.user_emails import extract_approx_location
 
     client_ip = get_client_ip(req)
+    user_agent = req.headers.get("user-agent", "")[:512]
     ident_key = _email_rate_key(request.email_or_phone)
-    rate_limiter.check("auth_login", client_ip, limit=20, window_seconds=300)
-    rate_limiter.check("auth_login_account", ident_key, limit=10, window_seconds=300)
+    try:
+        rate_limiter.check("auth_login", client_ip, limit=20, window_seconds=300)
+        rate_limiter.check("auth_login_account", ident_key, limit=10, window_seconds=300)
+    except HTTPException:
+        record_failed_login(
+            endpoint="login",
+            reason_code="RATE_LIMITED",
+            identifier=request.email_or_phone,
+            ip_address=client_ip,
+            user_agent=user_agent,
+            background_tasks=background_tasks,
+        )
+        raise
     try:
         profile, token = auth_service.login(
             request.email_or_phone,
             request.password,
-            user_agent=req.headers.get("user-agent", "")[:512],
+            user_agent=user_agent,
             ip_address=client_ip,
             background_tasks=background_tasks,
             approx_location=extract_approx_location(req.headers),
@@ -272,6 +285,14 @@ def login_user(request: LoginRequest, req: Request, background_tasks: Background
                     )
         return AuthResponse(access_token=token, user=profile)
     except EmailVerificationRequiredError as err:
+        record_failed_login(
+            endpoint="login",
+            reason_code="EMAIL_VERIFICATION_REQUIRED",
+            identifier=request.email_or_phone,
+            ip_address=client_ip,
+            user_agent=user_agent,
+            background_tasks=background_tasks,
+        )
         return JSONResponse(
             status_code=status.HTTP_403_FORBIDDEN,
             content={
@@ -284,7 +305,26 @@ def login_user(request: LoginRequest, req: Request, background_tasks: Background
             },
             background=background_tasks,
         )
+    except HTTPException as exc:
+        record_failed_login(
+            endpoint="login",
+            reason_code="STORAGE_UNAVAILABLE" if exc.status_code == 503 else f"HTTP_{exc.status_code}",
+            identifier=request.email_or_phone,
+            ip_address=client_ip,
+            user_agent=user_agent,
+            background_tasks=background_tasks,
+        )
+        raise
     except ValueError as err:
+        reason = "ACCOUNT_DEACTIVATED" if "deactivated" in str(err).lower() else "INVALID_CREDENTIALS"
+        record_failed_login(
+            endpoint="login",
+            reason_code=reason,
+            identifier=request.email_or_phone,
+            ip_address=client_ip,
+            user_agent=user_agent,
+            background_tasks=background_tasks,
+        )
         rate_limiter.check("auth_login_failed", f"{client_ip}:{ident_key}", limit=5, window_seconds=900)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(err))
 
@@ -295,22 +335,43 @@ def portal_login(request: LoginRequest, req: Request, background_tasks: Backgrou
     Strictly rate-limited login endpoint for Matsya Admin (/admin) and Officer (/officer) portals.
     Rejects non-privileged USER accounts with 403.
     """
+    from app.services.auth.failed_logins import record_failed_login
     from app.services.notifications.user_emails import extract_approx_location
 
     client_ip = get_client_ip(req)
+    user_agent = req.headers.get("user-agent", "")[:512]
     ident_key = _email_rate_key(request.email_or_phone)
-    rate_limiter.check("auth_portal_login_ip", client_ip, limit=5, window_seconds=900)
-    rate_limiter.check("auth_portal_login_account", ident_key, limit=5, window_seconds=900)
+    try:
+        rate_limiter.check("auth_portal_login_ip", client_ip, limit=5, window_seconds=900)
+        rate_limiter.check("auth_portal_login_account", ident_key, limit=5, window_seconds=900)
+    except HTTPException:
+        record_failed_login(
+            endpoint="portal_login",
+            reason_code="RATE_LIMITED",
+            identifier=request.email_or_phone,
+            ip_address=client_ip,
+            user_agent=user_agent,
+            background_tasks=background_tasks,
+        )
+        raise
     try:
         profile, token = auth_service.login(
             request.email_or_phone,
             request.password,
-            user_agent=req.headers.get("user-agent", "")[:512],
+            user_agent=user_agent,
             ip_address=client_ip,
             background_tasks=background_tasks,
             approx_location=extract_approx_location(req.headers),
         )
     except EmailVerificationRequiredError as err:
+        record_failed_login(
+            endpoint="portal_login",
+            reason_code="EMAIL_VERIFICATION_REQUIRED",
+            identifier=request.email_or_phone,
+            ip_address=client_ip,
+            user_agent=user_agent,
+            background_tasks=background_tasks,
+        )
         return JSONResponse(
             status_code=status.HTTP_403_FORBIDDEN,
             content={
@@ -323,7 +384,26 @@ def portal_login(request: LoginRequest, req: Request, background_tasks: Backgrou
             },
             background=background_tasks,
         )
+    except HTTPException as exc:
+        record_failed_login(
+            endpoint="portal_login",
+            reason_code="STORAGE_UNAVAILABLE" if exc.status_code == 503 else f"HTTP_{exc.status_code}",
+            identifier=request.email_or_phone,
+            ip_address=client_ip,
+            user_agent=user_agent,
+            background_tasks=background_tasks,
+        )
+        raise
     except ValueError as err:
+        reason = "ACCOUNT_DEACTIVATED" if "deactivated" in str(err).lower() else "INVALID_CREDENTIALS"
+        record_failed_login(
+            endpoint="portal_login",
+            reason_code=reason,
+            identifier=request.email_or_phone,
+            ip_address=client_ip,
+            user_agent=user_agent,
+            background_tasks=background_tasks,
+        )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(err))
 
     if profile.role not in (UserRole.GOVERNMENT, UserRole.SUPER_ADMIN):
@@ -331,6 +411,14 @@ def portal_login(request: LoginRequest, req: Request, background_tasks: Backgrou
         payload = decode_token(token)
         if payload and payload.get("jti"):
             revoke_sessions(profile.id, payload["jti"])
+        record_failed_login(
+            endpoint="portal_login",
+            reason_code="PORTAL_ROLE_FORBIDDEN",
+            identifier=request.email_or_phone,
+            ip_address=client_ip,
+            user_agent=user_agent,
+            background_tasks=background_tasks,
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Portal access requires an officer or administrator account.",
@@ -359,12 +447,21 @@ def portal_login(request: LoginRequest, req: Request, background_tasks: Backgrou
 @router.post("/google", response_model=AuthResponse)
 def login_with_google(request: GoogleLoginRequest, req: Request, background_tasks: BackgroundTasks):
     """Verify a Google ID token before creating an ordinary ORCA session."""
+    from app.services.auth.failed_logins import record_failed_login
     from app.services.notifications.user_emails import extract_approx_location
 
     client_ip = get_client_ip(req)
+    user_agent = req.headers.get("user-agent", "")[:512]
     rate_limiter.check("auth_google", client_ip, limit=30, window_seconds=60)
     google_client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
     if not google_client_id:
+        record_failed_login(
+            endpoint="google",
+            reason_code="GOOGLE_UNCONFIGURED",
+            ip_address=client_ip,
+            user_agent=user_agent,
+            background_tasks=background_tasks,
+        )
         raise HTTPException(
             status_code=503,
             detail="Google sign-in is not configured on the backend (GOOGLE_CLIENT_ID).",
@@ -379,14 +476,36 @@ def login_with_google(request: GoogleLoginRequest, req: Request, background_task
         )
     except (TransportError, requests.exceptions.RequestException) as exc:
         logger.warning("Google verification unavailable: %s", type(exc).__name__)
+        record_failed_login(
+            endpoint="google",
+            reason_code="GOOGLE_PROVIDER_UNAVAILABLE",
+            ip_address=client_ip,
+            user_agent=user_agent,
+            background_tasks=background_tasks,
+        )
         raise HTTPException(status_code=503, detail="Google verification is temporarily unavailable. Try again.") from exc
     except (GoogleAuthError, ValueError, TypeError, KeyError) as exc:
+        record_failed_login(
+            endpoint="google",
+            reason_code="GOOGLE_TOKEN_INVALID",
+            ip_address=client_ip,
+            user_agent=user_agent,
+            background_tasks=background_tasks,
+        )
         raise HTTPException(status_code=401, detail="Invalid or expired Google ID token.") from exc
     email = id_info.get("email")
     subject = id_info.get("sub")
     if (id_info.get("email_verified") is not True or not isinstance(email, str)
             or "@" not in email or len(email) > 255
             or not isinstance(subject, str) or not subject or len(subject) > 255):
+        record_failed_login(
+            endpoint="google",
+            reason_code="GOOGLE_EMAIL_UNVERIFIED",
+            identifier=email if isinstance(email, str) else None,
+            ip_address=client_ip,
+            user_agent=user_agent,
+            background_tasks=background_tasks,
+        )
         raise HTTPException(status_code=401, detail="Google sign-in requires a verified email and account identity.")
     # Only Gmail and verified Workspace claims establish current ownership of
     # an email for linking. Other existing accounts require password sign-in.

@@ -74,6 +74,9 @@ class AdminService:
                     )
                     .count()
                 )
+                from app.services.auth.failed_logins import get_failed_login_summary
+
+                failed_summary = get_failed_login_summary(db, window_hours=24, recent_limit=20)
         except Exception as exc:
             logger.warning("Admin overview query failed: %s", type(exc).__name__)
             from fastapi import HTTPException
@@ -95,6 +98,10 @@ class AdminService:
             "active_announcements_count": active_announcements,
             "email_provider_configured": is_email_configured(),
             "push_configured": push_configured,
+            "failed_logins_24h": failed_summary["failed_logins_24h"],
+            "failed_logins_1h": failed_summary["failed_logins_1h"],
+            "failed_login_reasons_24h": failed_summary["reason_counts_24h"],
+            "recent_failed_logins": failed_summary["recent_failures"],
         }
 
     def get_system_health(self) -> SystemHealthStatus:

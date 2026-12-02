@@ -374,7 +374,7 @@ export default function OperationsPage() {
           </p>
         )}
 
-        <div className={admin ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3" : "grid gap-4 sm:grid-cols-2"}>
+        <div className={admin ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-4" : "grid gap-4 sm:grid-cols-2"}>
           {metric("ops.sos", sos?.length)}
           {admin ? (
             <>
@@ -386,6 +386,19 @@ export default function OperationsPage() {
                   : undefined,
               )}
               {metric("ops.system", health ? state(health.overall_status) : undefined)}
+              <div className="rounded-xl border border-border bg-card p-5" data-testid="admin-failed-logins-card">
+                <p className="text-sm text-muted-foreground">Failed logins (24h)</p>
+                <p className="mt-2 text-2xl font-bold">
+                  {typeof overview?.failed_logins_24h === "number"
+                    ? overview.failed_logins_24h
+                    : t("chat.unavailable")}
+                </p>
+                {typeof overview?.failed_logins_1h === "number" && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {overview.failed_logins_1h} in last 1h
+                  </p>
+                )}
+              </div>
             </>
           ) : (
             <div className="rounded-xl border border-border bg-card p-5">
@@ -510,6 +523,69 @@ export default function OperationsPage() {
                 </tbody>
               </table>
             </div>
+          </section>
+        )}
+
+        {admin && Array.isArray(overview?.recent_failed_logins) && (
+          <section
+            data-testid="admin-recent-failed-logins"
+            className="rounded-xl border border-border bg-card"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4">
+              <h2 className="text-lg font-semibold">Recent failed logins</h2>
+              <span className="text-xs text-muted-foreground">
+                No passwords recorded · Last 24h: {overview.failed_logins_24h ?? 0}
+              </span>
+            </div>
+            {overview.recent_failed_logins.length === 0 ? (
+              <p className="p-4 text-sm text-muted-foreground">
+                No failed login attempts recorded.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs sm:text-sm">
+                  <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+                    <tr>
+                      <th className="p-3 font-medium">Time</th>
+                      <th className="p-3 font-medium">Reason</th>
+                      <th className="p-3 font-medium">Endpoint</th>
+                      <th className="p-3 font-medium">Account</th>
+                      <th className="p-3 font-medium">IP</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {overview.recent_failed_logins.map(
+                      (item: {
+                        id: string;
+                        created_at?: string;
+                        reason_code: string;
+                        endpoint: string;
+                        identifier_masked?: string | null;
+                        ip_address?: string | null;
+                      }) => (
+                        <tr key={item.id}>
+                          <td className="whitespace-nowrap p-3 text-muted-foreground">
+                            {date(item.created_at)}
+                          </td>
+                          <td className="p-3">
+                            <span className="inline-block rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                              {item.reason_code}
+                            </span>
+                          </td>
+                          <td className="p-3 font-mono text-xs">{item.endpoint}</td>
+                          <td className="p-3 font-mono text-xs">
+                            {item.identifier_masked || "—"}
+                          </td>
+                          <td className="p-3 font-mono text-xs text-muted-foreground">
+                            {item.ip_address || "—"}
+                          </td>
+                        </tr>
+                      ),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
         )}
 

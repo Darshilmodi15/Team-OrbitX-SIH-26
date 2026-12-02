@@ -589,3 +589,20 @@ class UserNotificationRead(Base):
     )
 
 
+class FailedLoginEvent(Base):
+    """Durable audit log of failed login attempts (time + reason code, NEVER passwords) (I3)."""
+    __tablename__ = "failed_login_events"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    endpoint = Column(String(32), nullable=False)
+    reason_code = Column(String(64), nullable=False, index=True)
+    identifier_masked = Column(String(160), nullable=True)
+    ip_address = Column(String(64), nullable=True)
+    user_agent = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=func.now(), nullable=False, index=True)
+
+    __table_args__ = (
+        Index("ix_failed_login_created_reason", "created_at", "reason_code"),
+    )
+
+

@@ -42,6 +42,8 @@ def reset_services_and_db():
     _recent.clear()
     from app.services.health_monitor import reset_health_monitor_state
     reset_health_monitor_state()
+    from app.services.auth.failed_logins import reset_failed_login_spike_state
+    reset_failed_login_spike_state()
     
     yield
     

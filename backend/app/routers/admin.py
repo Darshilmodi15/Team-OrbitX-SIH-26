@@ -60,6 +60,21 @@ def update_user_role(user_id: str, request: UpdateRoleRequest, _user: UserProfil
     return updated
 
 
+@router.get("/api/admin/failed-logins")
+def get_admin_failed_logins(
+    hours: int = Query(24, ge=1, le=720),
+    limit: int = Query(50, ge=1, le=200),
+    _user: UserProfile = Depends(require_roles(UserRole.SUPER_ADMIN)),
+):
+    """Failed-login count and recent failure telemetry for the Admin Portal (never passwords) (I3)."""
+    from app.db.session import get_db_context
+    from app.services.auth.failed_logins import get_failed_login_summary
+
+    rate_limiter.check("admin-failed-logins", _user.id, limit=60)
+    with get_db_context() as db:
+        return get_failed_login_summary(db, window_hours=hours, recent_limit=limit)
+
+
 @router.get("/api/admin/chat-misuse")
 def list_flagged_chat_misuse(
     limit: int = Query(50, ge=1, le=200),
