@@ -10,6 +10,7 @@ from app.services.planner import ExecutionPlan, ExecutionTask
 from app.services.temporal import IST, resolve_query_time
 from app.services.marine_snapshot_service import marine_snapshot_service, request_time, stamp
 from app.services.place_mismatch import detect_other_place, format_place_mismatch_message
+from app.services.chat_misuse import evaluate_and_record_chat_misuse
 from app.agents.intent_agent import _fallback_intent
 
 
@@ -42,7 +43,7 @@ def is_about_matsya_query(english_text: str) -> bool:
     )
 
 
-def process_snapshot_chat(request, user, db, provider, history):
+def process_snapshot_chat(request, user, db, provider, history, background_tasks=None):
     trace = []
     started = perf_counter()
     def event(stage, provider_name, status="complete", detail=None):
@@ -56,6 +57,69 @@ def process_snapshot_chat(request, user, db, provider, history):
         requested_lang=request.language or "auto", session_id=request.session_id)
     event("Language selection", "Matsya language layer", detail=decision.response_language)
     english = decision.english_normalized_query or request.message
+
+    # Part H4: Polite misuse refusal, cooldown on repeated flags, admin logging, and 3-in-24h warning
+    misuse = evaluate_and_record_chat_misuse(
+        db,
+        user=user,
+        raw_message=request.message,
+        english_message=english,
+        conversation_id=request.session_id,
+        language=decision.response_language,
+        background_tasks=background_tasks,
+    )
+    if misuse.flagged:
+        if misuse.cooldown_retry_after > 0:
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "code": "CHAT_MISUSE_COOLDOWN",
+                    "retry_after_seconds": misuse.cooldown_retry_after,
+                    "message": f"Please wait {misuse.cooldown_retry_after} seconds before sending another message.",
+                    "misuse_warning": misuse.warning_banner,
+                },
+                headers={"Retry-After": str(misuse.cooldown_retry_after)},
+            )
+        event(
+            "Safety & misuse check",
+            "Matsya safety guard",
+            status="complete",
+            detail=f"Polite refusal ({misuse.reason})",
+        )
+        return {
+            "language": decision.response_language,
+            "language_name": SUPPORTED_LANGUAGES.get(
+                decision.response_language, decision.response_language
+            ),
+            "original_message": request.message,
+            "english_query": english,
+            "answer": misuse.refusal_text,
+            "ai_model": None,
+            "ai_fallback_used": False,
+            "reasoning": ["Request declined under Matsya acceptable-use guidelines."],
+            "sources_used": [],
+            "plan": ExecutionPlan(intent="misuse_refusal", tasks=[]),
+            "risk_level": None,
+            "weather": None,
+            "nearest_pfz": None,
+            "connectivity_mode": "LIVE",
+            "location": None,
+            "switch_location": None,
+            "misuse_warning": misuse.warning_banner,
+            "snapshot_id": None,
+            "marine_snapshot": None,
+            "intent": "misuse_refusal",
+            "data_timestamp": datetime.now(timezone.utc).isoformat(),
+            "original_transcript": decision.original_transcript,
+            "detected_languages": decision.detected_languages,
+            "dominant_language": decision.dominant_language,
+            "response_language": decision.response_language,
+            "english_normalized_query": english,
+            "language_confidence": decision.language_confidence,
+            "transcription_provider": decision.transcription_provider,
+            "operational_trace": trace,
+        }
+
     general = simple_conversation(request.message) or simple_conversation(english)
     about_matsya = not general and is_about_matsya_query(english)
     intent = "about_matsya" if about_matsya else ("general" if general else _fallback_intent(english).get("intent", "general"))

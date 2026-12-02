@@ -92,6 +92,14 @@ export type SwitchLocationSuggestion = {
   region?: string | null;
 };
 
+export type ChatMisuseWarning = {
+  active: boolean;
+  flags_24h: number;
+  message: string;
+  terms_url: string;
+  appeal_email: string;
+};
+
 export type ChatEvidence = {
   operational_trace?: Array<{stage:string;provider:string;status:string;latency_ms:number|null;timestamp:string;detail:string|null}>;
   snapshot_id?: string;

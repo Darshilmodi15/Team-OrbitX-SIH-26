@@ -60,6 +60,40 @@ def update_user_role(user_id: str, request: UpdateRoleRequest, _user: UserProfil
     return updated
 
 
+@router.get("/api/admin/chat-misuse")
+def list_flagged_chat_misuse(
+    limit: int = Query(50, ge=1, le=200),
+    _user: UserProfile = Depends(require_roles(UserRole.SUPER_ADMIN)),
+):
+    """Admin review queue for flagged chat misuse messages (H4 — never bans silently)."""
+    from app.db.models import ChatMisuseLog, User
+    from app.db.session import get_db_context
+
+    rate_limiter.check("admin-misuse-list", _user.id, limit=60)
+    with get_db_context() as db:
+        rows = (
+            db.query(ChatMisuseLog, User)
+            .join(User, User.id == ChatMisuseLog.user_id)
+            .order_by(ChatMisuseLog.created_at.desc())
+            .limit(limit)
+            .all()
+        )
+        return [
+            {
+                "id": log.id,
+                "user_id": log.user_id,
+                "user_name": u.name,
+                "user_email": u.email,
+                "conversation_id": log.conversation_id,
+                "reason": log.reason,
+                "excerpt": log.excerpt,
+                "warning_email_sent": bool(log.warning_email_sent),
+                "created_at": log.created_at.isoformat() if log.created_at else None,
+            }
+            for log, u in rows
+        ]
+
+
 @router.get("/api/marine/historical-comparison", response_model=HistoricalMarineComparison)
 def get_historical_marine_comparison(
     lat: float = Query(18.9220, ge=-90, le=90, allow_inf_nan=False, description="Latitude"),

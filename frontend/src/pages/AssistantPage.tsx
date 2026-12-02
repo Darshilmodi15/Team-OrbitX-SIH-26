@@ -57,7 +57,12 @@ import {
   deleteConversation,
 } from "@/services/api";
 import { MarkdownRenderer } from "@/components/orca/MarkdownRenderer";
-import type { ChatMessage, ChatEvidence, SwitchLocationSuggestion } from "@/lib/orca/types";
+import type {
+  ChatMessage,
+  ChatEvidence,
+  ChatMisuseWarning,
+  SwitchLocationSuggestion,
+} from "@/lib/orca/types";
 import { cn } from "@/lib/utils";
 
 interface ChatThread {
@@ -309,6 +314,7 @@ export default function AssistantPage() {
     | "chat.providerUnavailable"
     | null
   >(null);
+  const [misuseWarning, setMisuseWarning] = useState<ChatMisuseWarning | null>(null);
   const requestInFlightRef = useRef(false);
   const historyVersion = useRef(0);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -745,6 +751,9 @@ export default function AssistantPage() {
 
       retryRequest.current = null;
       if (res.marine_snapshot) marine.adopt(res.marine_snapshot);
+      if (res.misuse_warning?.active) {
+        setMisuseWarning(res.misuse_warning);
+      }
       const botNow = Date.now();
       const botMsg: ChatMessage = {
         id: `a_${requestId}`,
@@ -1246,6 +1255,41 @@ export default function AssistantPage() {
           <div ref={endRef} />
         </div>
         <div className="composer-dock">
+          {misuseWarning?.active && (
+            <div
+              role="alert"
+              className="mb-2 flex flex-wrap items-start justify-between gap-2 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-100"
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-2">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden />
+                <div className="space-y-1">
+                  <p className="font-medium leading-relaxed">{misuseWarning.message}</p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Link
+                      to={misuseWarning.terms_url || "/terms"}
+                      className="font-semibold underline underline-offset-2"
+                    >
+                      {t("footer.terms")}
+                    </Link>
+                    <a
+                      href={`mailto:${misuseWarning.appeal_email}`}
+                      className="font-semibold underline underline-offset-2"
+                    >
+                      Appeal ({misuseWarning.appeal_email})
+                    </a>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss warning"
+                onClick={() => setMisuseWarning(null)}
+                className="shrink-0 cursor-pointer rounded p-1 hover:bg-amber-500/20"
+              >
+                <X className="size-3.5" aria-hidden />
+              </button>
+            </div>
+          )}
           <form
             id="chat-composer"
             className="chat-composer"

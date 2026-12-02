@@ -13,7 +13,7 @@ if _env_file.exists():
     load_dotenv(dotenv_path=_env_file)
 else:
     load_dotenv()
-from fastapi import FastAPI, Query, Depends, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, Query, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -522,6 +522,7 @@ class ChatResponse(BaseModel):
     connectivity_mode: Optional[str] = "LIVE"
     location: Optional[Dict[str, Any]] = None
     switch_location: Optional[Dict[str, Any]] = None
+    misuse_warning: Optional[Dict[str, Any]] = None
     session_id: Optional[str] = None
     request_id: Optional[str] = None
     intent: str = "general"
@@ -1326,7 +1327,12 @@ def generate_operational_fallback(question: str, lang: str, loc_title: str) -> s
 
 
 @app.post("/api/chat", response_model=ChatResponse)
-def handle_chat(request: ChatRequest, user: UserProfile = Depends(get_current_user_from_header), db: Session = Depends(get_db)) -> ChatResponse:
+def handle_chat(
+    request: ChatRequest,
+    background_tasks: BackgroundTasks,
+    user: UserProfile = Depends(get_current_user_from_header),
+    db: Session = Depends(get_db),
+) -> ChatResponse:
     """Dedicated conversational endpoint with Bhashini multilingual orchestration."""
     rate_limiter.check("chat", user.id, limit=30)
     from app.services.snapshot_chat import process_snapshot_chat
@@ -1393,7 +1399,14 @@ def handle_chat(request: ChatRequest, user: UserProfile = Depends(get_current_us
     try:
         from app.services.provider_health import provider_request
         with provider_request(request.request_id):
-            result = process_snapshot_chat(request, user, db, weather_provider, history_dicts)
+            result = process_snapshot_chat(
+                request,
+                user,
+                db,
+                weather_provider,
+                history_dicts,
+                background_tasks=background_tasks,
+            )
     except Exception:
         db.rollback()
         if record_id:
@@ -1429,6 +1442,7 @@ def handle_chat(request: ChatRequest, user: UserProfile = Depends(get_current_us
         connectivity_mode=result.get("connectivity_mode", "LIVE"),
         location=result.get("location"),
         switch_location=result.get("switch_location"),
+        misuse_warning=result.get("misuse_warning"),
         session_id=request.session_id,
         request_id=request.request_id,
         intent=result.get("intent", "general"),
