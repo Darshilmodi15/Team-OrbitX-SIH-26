@@ -262,7 +262,7 @@ for (const vp of VIEWPORTS) {
         route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "healthy" }) }),
       );
 
-      for (const path of ["/", "/login"]) {
+      for (const path of ["/", "/login", "/faq", "/privacy", "/terms"]) {
         await page.goto(path, { waitUntil: "networkidle" });
         await assertNoHorizontalOverflow(page, `${path} @ ${vp.width}px`);
       }
