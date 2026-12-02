@@ -559,6 +559,7 @@ class AuthService:
                             raw_code = self._create_otp_row(db, db_user.id, db_user.email.strip().lower(), now_utc)
                             pending_verification = (db_user.email, OTP_RESEND_COOLDOWN_SECONDS, raw_code)
                     else:
+                        from app.services.health_monitor import is_synthetic_monitor_email
                         from app.services.notifications.user_emails import (
                             enqueue_new_signin_alert,
                             is_new_login_context,
@@ -567,12 +568,17 @@ class AuthService:
 
                         browser_name, os_name, _ = parse_user_agent(user_agent)
                         resolved_loc = (approx_location or "Unknown city").strip() or "Unknown city"
-                        is_new_context = is_new_login_context(
-                            db,
-                            db_user.id,
-                            browser_name=browser_name,
-                            os_name=os_name,
-                            approx_location=resolved_loc,
+                        is_synthetic = is_synthetic_monitor_email(db_user.email)
+                        is_new_context = (
+                            False
+                            if is_synthetic
+                            else is_new_login_context(
+                                db,
+                                db_user.id,
+                                browser_name=browser_name,
+                                os_name=os_name,
+                                approx_location=resolved_loc,
+                            )
                         )
                         db_user.last_login = now_utc
                         role_val = UserRole(db_user.role)
@@ -603,7 +609,7 @@ class AuthService:
                             db=db,
                             approx_location=resolved_loc,
                         )
-                        if is_new_context and db_user.email:
+                        if is_new_context and db_user.email and not is_synthetic:
                             tok_payload = decode_token(token) or {}
                             enqueue_new_signin_alert(
                                 db,

@@ -511,7 +511,17 @@ def run_synthetic_login_check_inprocess(
         )
     except Exception as exc:
         detail = getattr(exc, "detail", None)
-        reason = f"LOGIN_FAILED:{detail or type(exc).__name__}"
+        if detail:
+            raw_reason = str(detail)
+        elif type(exc).__name__ == "EmailVerificationRequiredError":
+            raw_reason = "EMAIL_VERIFICATION_REQUIRED"
+        elif isinstance(exc, ValueError) and str(exc).strip():
+            raw_reason = str(exc).strip()
+        else:
+            raw_reason = type(exc).__name__
+        if target_password and target_password in raw_reason:
+            raw_reason = type(exc).__name__
+        reason = f"LOGIN_FAILED:{raw_reason[:120]}"
         logger.warning("synthetic_login_check_failed reason=%s", reason)
         return _record_synthetic_outcome(
             ok=False,

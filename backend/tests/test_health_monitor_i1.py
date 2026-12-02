@@ -111,19 +111,32 @@ def test_synthetic_login_check_passes_fails_alerts_and_recovers(monkeypatch):
         patch("app.services.email.get_email_transport", return_value=_CaptureTransport()),
         patch("app.services.health_monitor.get_email_transport", return_value=_CaptureTransport()),
     ):
-        # 1. Passing check sends zero emails and cleans up its session
+        # 1. Passing check sends zero emails (no new-signin email spam!) and cleans up its session
+        from app.db.models import EmailOutbox
+        from app.db.session import SessionLocal
+
+        with SessionLocal() as db:
+            outbox_before = db.query(EmailOutbox).filter(EmailOutbox.to_address == monitor_email).count()
+
         ok_res = run_synthetic_login_check_inprocess()
         assert ok_res["ok"] is True
         assert ok_res["consecutive_failures"] == 0
         assert len(sent_emails) == 0
 
-        # 2. Failing check sends ONE alert email (never containing the password!)
+        with SessionLocal() as db:
+            outbox_after = db.query(EmailOutbox).filter(EmailOutbox.to_address == monitor_email).count()
+        assert outbox_after == outbox_before
+
+        # 2. Failing check sends ONE alert email (clear reason, never containing the password!)
         fail_res = run_synthetic_login_check_inprocess(password="WrongPassword-ShouldFail!")
         assert fail_res["ok"] is False
         assert fail_res["consecutive_failures"] == 1
+        assert "Invalid email/phone or password." in (fail_res["reason"] or "")
+        assert "WrongPassword-ShouldFail!" not in (fail_res["reason"] or "")
         assert len(sent_emails) == 1
         assert sent_emails[0][0] == "admin-alerts@matsya.app"
         assert "FAILED" in sent_emails[0][1]
+        assert "Invalid email/phone or password." in sent_emails[0][2]
         assert "WrongPassword-ShouldFail!" not in sent_emails[0][2]
         assert monitor_password not in sent_emails[0][2]
 
