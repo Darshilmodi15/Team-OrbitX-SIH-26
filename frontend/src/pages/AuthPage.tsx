@@ -22,11 +22,14 @@ import { useSession } from "@/lib/orca/session";
 import { LanguageMenu } from "@/components/orca/LanguageMenu";
 import { ThemeToggle } from "@/components/orca/ThemeToggle";
 import { AppearanceMenu } from "@/components/orca/AppearanceMenu";
+import { ServiceStatusBanner } from "@/components/orca/ServiceStatusBanner";
+import { statusBannerCopy } from "@/lib/orca/status-banner-copy";
 import "@/components/orca/public-pages.css";
 import { SEO } from "@/components/SEO";
 import { trackEvent } from "@/lib/orca/analytics";
 import {
   confirmPasswordReset,
+  reportBackendHealthUnavailable,
   requestPasswordReset,
   resendVerificationOtp,
   warmUpBackend,
@@ -45,6 +48,17 @@ interface FieldErrors {
   confirm?: string;
   resetToken?: string;
   otp?: string;
+}
+
+function isBackendOutageError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const typed = err as { status?: unknown; code?: unknown; message?: unknown };
+  if (typed.status === 502 || typed.status === 503 || typed.status === 504) return true;
+  if (typed.code === "ACCOUNT_STORAGE_UNAVAILABLE") return true;
+  const msg = typeof typed.message === "string" ? typed.message : "";
+  return /ACCOUNT_STORAGE_UNAVAILABLE|Service Unavailable|Failed to fetch|NetworkError|Load failed/i.test(
+    msg,
+  );
 }
 
 export default function AuthPage() {
@@ -190,11 +204,20 @@ export default function AuthPage() {
       await signInGoogle(credential, remember, lang);
       navigate(resolvePostAuthTarget(state), { replace: true });
     } catch (error) {
-      setGoogleError(
-        error instanceof Error
-          ? error.message
-          : "Google sign-in failed. Please retry.",
-      );
+      if (isBackendOutageError(error)) {
+        try {
+          reportBackendHealthUnavailable?.();
+        } catch {
+          // ignore in partial mocks
+        }
+        setGoogleError((statusBannerCopy[lang] ?? statusBannerCopy.en).loginUnavailable);
+      } else {
+        setGoogleError(
+          error instanceof Error
+            ? error.message
+            : "Google sign-in failed. Please retry.",
+        );
+      }
     } finally {
       submittingRef.current = false;
       setIsSubmitting(false);
@@ -261,11 +284,20 @@ export default function AuthPage() {
         setMode("verify");
         return;
       }
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Authentication failed. Please verify credentials and retry.";
-      setLoginError(msg);
+      if (isBackendOutageError(err)) {
+        try {
+          reportBackendHealthUnavailable?.();
+        } catch {
+          // ignore in partial mocks
+        }
+        setLoginError((statusBannerCopy[lang] ?? statusBannerCopy.en).loginUnavailable);
+      } else {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Authentication failed. Please verify credentials and retry.";
+        setLoginError(msg);
+      }
     } finally {
       submittingRef.current = false;
       setIsSubmitting(false);
@@ -442,6 +474,8 @@ export default function AuthPage() {
               ? `We sent a 6-digit code to ${pendingEmail}. Enter it within 10 minutes to activate your account.`
               : t("auth.subtitle")}
           </p>
+
+          <ServiceStatusBanner />
 
           {resetStatus && (
             <p role="status" className="mt-4 rounded-lg border border-teal-500/40 bg-teal-500/10 p-3 text-xs text-teal-600 dark:text-teal-300">

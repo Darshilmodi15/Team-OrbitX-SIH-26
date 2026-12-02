@@ -76,28 +76,108 @@ function formatApiDetail(detail: unknown, fallback: string): string {
 
 export const API_BASE_URL = getApiBaseUrl();
 
+export interface BackendHealthStatus {
+  ok: boolean;
+  loginAvailable: boolean;
+  status: string;
+  checkedAt: number;
+}
+
 let lastWarmupAt = 0;
+let lastBackendHealth: BackendHealthStatus | null = null;
+const healthListeners = new Set<(status: BackendHealthStatus) => void>();
 const WARMUP_THROTTLE_MS = 60_000;
 
-/** Fire-and-forget health ping to wake sleeping Render instances before the user submits login/register. */
+function publishBackendHealth(next: BackendHealthStatus): BackendHealthStatus {
+  lastBackendHealth = next;
+  for (const listener of healthListeners) {
+    try {
+      listener(next);
+    } catch {
+      // ignore listener errors
+    }
+  }
+  return next;
+}
+
+export function getLastBackendHealth(): BackendHealthStatus | null {
+  return lastBackendHealth;
+}
+
+export function resetBackendHealthCache(): void {
+  lastWarmupAt = 0;
+  lastBackendHealth = null;
+}
+
+export function subscribeBackendHealth(
+  listener: (status: BackendHealthStatus) => void,
+): () => void {
+  healthListeners.add(listener);
+  return () => {
+    healthListeners.delete(listener);
+  };
+}
+
+export function reportBackendHealthUnavailable(): void {
+  lastWarmupAt = 0;
+  publishBackendHealth({
+    ok: false,
+    loginAvailable: false,
+    status: 'unavailable',
+    checkedAt: Date.now(),
+  });
+}
+
+/** Active health check against GET /health (I2). Never throws; returns structured availability status. */
+export async function checkBackendHealth(timeoutMs = 12_000): Promise<BackendHealthStatus> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return publishBackendHealth({
+      ok: false,
+      loginAvailable: false,
+      status: 'offline',
+      checkedAt: Date.now(),
+    });
+  }
+  try {
+    const response = await fetch(`${API_BASE_URL}/health`, {
+      method: 'GET',
+      mode: 'cors',
+      cache: 'no-store',
+      signal:
+        typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+          ? AbortSignal.timeout(timeoutMs)
+          : undefined,
+    });
+    const data = await response.json().catch(() => null);
+    const bodyStatus = typeof data?.status === 'string' ? data.status : response.ok ? 'healthy' : 'unhealthy';
+    const loginAvailable =
+      response.ok &&
+      bodyStatus !== 'unhealthy' &&
+      data?.login_available !== false;
+    return publishBackendHealth({
+      ok: response.ok && bodyStatus === 'healthy',
+      loginAvailable,
+      status: bodyStatus,
+      checkedAt: Date.now(),
+    });
+  } catch {
+    lastWarmupAt = 0;
+    return publishBackendHealth({
+      ok: false,
+      loginAvailable: false,
+      status: 'unavailable',
+      checkedAt: Date.now(),
+    });
+  }
+}
+
+/** Fire-and-forget health ping to wake sleeping Render instances and update live status before login/register. */
 export function warmUpBackend(force = false): void {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return;
   const now = Date.now();
   if (!force && now - lastWarmupAt < WARMUP_THROTTLE_MS) return;
   lastWarmupAt = now;
-  try {
-    void fetch(`${API_BASE_URL}/health`, {
-      method: "GET",
-      mode: "cors",
-      cache: "no-store",
-      signal: typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(35_000) : undefined,
-    }).catch(() => {
-      // Allow immediate retry next time if wake-up failed.
-      lastWarmupAt = 0;
-    });
-  } catch {
-    lastWarmupAt = 0;
-  }
+  void checkBackendHealth(35_000);
 }
 let authFailureHandler: ((failedToken?: string) => void) | null = null;
 export function setAuthFailureHandler(handler: ((failedToken?: string) => void) | null) { authFailureHandler = handler; }
