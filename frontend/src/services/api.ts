@@ -810,10 +810,14 @@ export async function broadcastSOS(payload: {
   registration_no?: string;
   lat: number;
   lon: number;
+  accuracy_m?: number | null;
+  location_timestamp?: string | null;
+  reporter_name?: string | null;
   crew_count?: number;
   emergency_nature: string;
   notes?: string;
   contact_phone?: string;
+  is_simulation?: boolean;
 }) {
   const response = await apiFetch('/api/emergency/sos', {
     method: 'POST',

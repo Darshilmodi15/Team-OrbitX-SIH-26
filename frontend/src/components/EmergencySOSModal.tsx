@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { broadcastSOS, updateSOSDetails } from "../services/api";
 import { useI18n } from "@/lib/orca/i18n";
 import { incidentCopy } from "@/lib/orca/incident-copy";
+import { formatAccuracyMeters, formatPreciseCoords } from "@/lib/orca/location-share";
 import { saveDetails } from "@/lib/orca/review-copy";
 
 type LocationCoords = { lat: number; lon: number };
@@ -19,6 +20,11 @@ interface Props {
   currentLang?: string;
   locationName?: string;
   locationSource?: "selected" | "gps" | "manual" | "unspecified";
+  accuracyM?: number | null;
+  locationTimestamp?: string | null;
+  reporterName?: string | null;
+  reporterPhone?: string | null;
+  reporterPhoneVerified?: boolean;
   isSimulating?: boolean;
 }
 
@@ -28,6 +34,11 @@ export default function EmergencySOSModal({
   userLocation,
   locationName,
   locationSource = "unspecified",
+  accuracyM,
+  locationTimestamp,
+  reporterName,
+  reporterPhone,
+  reporterPhoneVerified = false,
   isSimulating = false,
 }: Props) {
   const { t, lang } = useI18n();
@@ -81,14 +92,28 @@ export default function EmergencySOSModal({
     setFailed(false);
     setError("");
     try {
-      const result = await broadcastSOS({
+      const payload: Parameters<typeof broadcastSOS>[0] = {
         lat: userLocation.lat,
         lon: userLocation.lon,
         emergency_nature: "General Emergency",
         notes: notes.trim(),
         location_name: locationName,
         location_source: locationSource,
-      });
+      };
+      if (typeof accuracyM === "number" && Number.isFinite(accuracyM)) {
+        payload.accuracy_m = accuracyM;
+      }
+      if (locationTimestamp) {
+        payload.location_timestamp = locationTimestamp;
+      }
+      if (reporterName && reporterName.trim()) {
+        payload.reporter_name = reporterName.trim();
+      }
+      if (reporterPhone && reporterPhone.trim()) {
+        payload.contact_phone = reporterPhone.trim();
+      }
+
+      const result = await broadcastSOS(payload);
       if (!result?.sos_id || result.status !== "RECEIVED") {
         throw new Error("SOS_NOT_CONFIRMED");
       }
@@ -143,18 +168,25 @@ export default function EmergencySOSModal({
 
   function copyMayday() {
     if (!record?.mayday_message || !navigator.clipboard?.writeText) return;
-    void navigator.clipboard.writeText(record.mayday_message).then(() => {
-      setCopiedMayday(true);
-      window.setTimeout(() => setCopiedMayday(false), 2000);
-    }).catch(() => {});
+    void navigator.clipboard
+      .writeText(record.mayday_message)
+      .then(() => {
+        setCopiedMayday(true);
+        window.setTimeout(() => setCopiedMayday(false), 2000);
+      })
+      .catch(() => {});
   }
 
   if (!isOpen) return null;
 
   const sourceCopy = (copy as Record<string, string>)[locationSource] || copy.unspecified;
+  const accuracyText = formatAccuracyMeters(accuracyM);
+  const preciseCoords = formatPreciseCoords(userLocation.lat, userLocation.lon);
   const smsBody = encodeURIComponent(
-    `Matsya SOS | Lat ${userLocation.lat.toFixed(4)}, Lon ${userLocation.lon.toFixed(4)}` +
-      (locationName ? ` (${locationName})` : "") +
+    `Matsya SOS | Lat ${userLocation.lat.toFixed(6)}, Lon ${userLocation.lon.toFixed(6)}` +
+      (accuracyText ? ` (${accuracyText})` : "") +
+      (locationName ? ` | Place: ${locationName}` : "") +
+      (reporterName ? ` | ${reporterName}` : "") +
       (notes.trim() ? ` | ${notes.trim()}` : ""),
   );
 
@@ -181,8 +213,13 @@ export default function EmergencySOSModal({
             ×
           </button>
         </div>
-        <p className="my-3 text-sm">{t("sos.confirmDesc")}</p>
-        <div className="mb-4 flex flex-wrap gap-4 text-sm">
+        <p className="my-2 text-sm">{t("sos.confirmDesc")}</p>
+        <p className="mb-3 rounded-md border border-destructive/30 bg-destructive/5 p-2.5 text-xs text-muted-foreground">
+          <strong>Important:</strong> Matsya records this alert for coastal monitoring officers but{" "}
+          <strong>does not dispatch rescue services</strong>. Call 112 or Indian Coast Guard 1554
+          directly for immediate rescue.
+        </p>
+        <div className="mb-4 flex flex-wrap gap-4 text-sm font-medium">
           <a className="underline" href="tel:112">
             {t("svc.call")} 112
           </a>
@@ -193,10 +230,39 @@ export default function EmergencySOSModal({
             SMS 112 (Offline)
           </a>
         </div>
-        <p className="mb-4 text-sm">
-          {copy.incident}: {locationName ? `${locationName} · ` : ""}
-          {userLocation.lat.toFixed(4)}, {userLocation.lon.toFixed(4)} · {sourceCopy}
-        </p>
+
+        <div className="mb-4 space-y-1 rounded-md border border-border bg-muted/30 p-3 text-xs">
+          <p className="text-sm font-semibold text-foreground">
+            {copy.incident}:{" "}
+            <span className="font-mono">{preciseCoords}</span>
+            {accuracyText ? ` (${accuracyText})` : ""}
+          </p>
+          <p className="text-muted-foreground">
+            Source: {sourceCopy}
+            {locationName ? ` · Selected place: ${locationName}` : ""}
+          </p>
+          {locationTimestamp && (
+            <p className="text-muted-foreground">
+              Location time: {new Date(locationTimestamp).toLocaleString(lang)}
+            </p>
+          )}
+          {(reporterName || reporterPhone) && (
+            <p className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+              {reporterName && <span>Reporter: {reporterName}</span>}
+              {reporterPhone && (
+                <span>
+                  {reporterName ? "· " : ""}Phone: {reporterPhone}
+                </span>
+              )}
+              {reporterPhone && !reporterPhoneVerified && (
+                <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                  Not verified
+                </span>
+              )}
+            </p>
+          )}
+        </div>
+
         {isSimulating && (
           <div
             role="alert"
@@ -245,7 +311,9 @@ export default function EmergencySOSModal({
             {record.mayday_message && (
               <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
                 <p className="text-xs font-semibold">{copy.transcript}</p>
-                <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-words text-xs">{record.mayday_message}</pre>
+                <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-words text-xs">
+                  {record.mayday_message}
+                </pre>
                 <button
                   type="button"
                   onClick={copyMayday}

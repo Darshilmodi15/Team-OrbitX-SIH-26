@@ -37,6 +37,9 @@ class SOSBroadcastRequest(BaseModel):
     emergency_nature: EmergencyNature = Field(default=EmergencyNature.GENERAL, description="Type of crisis")
     notes: Optional[str] = Field(default="", max_length=2000, description="Additional immediate situation notes")
     contact_phone: Optional[str] = Field(default=None, max_length=50, description="Skipper or contact mobile number")
+    reporter_name: Optional[str] = Field(default=None, max_length=255, description="Reporter full name")
+    accuracy_m: Optional[float] = Field(default=None, ge=0, le=100000, description="Horizontal GPS accuracy radius in metres")
+    location_timestamp: Optional[str] = Field(default=None, max_length=64, description="ISO timestamp when location coordinates were recorded")
     location_name: Optional[str] = Field(default=None, max_length=255, description="User-confirmed incident location label, not a reverse-geocoded address")
     location_source: Literal["selected", "gps", "manual", "unspecified"] = "unspecified"
     is_simulation: bool = Field(default=False, description="Must be false; SOS recording is strictly disabled during simulation mode")

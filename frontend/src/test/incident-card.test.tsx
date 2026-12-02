@@ -5,7 +5,7 @@ import { IncidentCard } from '@/components/orca/IncidentCard';
 
 it('shows the incident location and description separately from the west-coast contact',()=>{
  render(<I18nProvider><IncidentCard incident={{sos_id:'veraval-test',status:'RECEIVED',assigned_mrcc:'MRCC Mumbai',recorded_telemetry:{lat:20.9,lon:70.37,location_name:'Veraval',location_source:'selected',notes:'Engine stopped; drifting'}}}/></I18nProvider>);
- expect(screen.getByText('Veraval')).toBeVisible();expect(screen.getByText('20.9, 70.37')).toBeVisible();
+ expect(screen.getByText('Veraval')).toBeVisible();expect(screen.getByText('20.900000, 70.370000')).toBeVisible();
  expect(screen.getByText('Engine stopped; drifting')).toBeVisible();
  expect(screen.getByText('Suggested rescue contact: MRCC Mumbai')).toBeVisible();
  expect(screen.getByText(/No electronic dispatch/)).toBeVisible();

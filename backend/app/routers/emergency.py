@@ -51,7 +51,7 @@ def trigger_sos_broadcast(request: SOSBroadcastRequest, user: UserProfile = Depe
             row = db.query(UserLocation).filter(UserLocation.user_id == user.id, UserLocation.is_coastal.is_(True)).order_by(UserLocation.created_at.desc(), UserLocation.id.desc()).first()
             if row is None or (row.latitude, row.longitude) != (request.lat, request.lon):
                 raise HTTPException(status_code=409, detail="SOS_SELECTED_LOCATION_CHANGED")
-    return emergency_service.broadcast_sos(request, user.id)
+    return emergency_service.broadcast_sos(request, user_id=user.id, reporter_user=user)
 
 
 @router.get("/sos/active", response_model=List[SOSBroadcastResponse])

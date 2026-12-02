@@ -57,7 +57,7 @@ type EmergencyTarget = {
 
 export default function ServicesPage() {
   const { lang, t } = useI18n();
-  const { location } = useSession();
+  const { user, location } = useSession();
   const live = useOptionalLiveLocation();
   const copy = incidentCopy(lang);
   const [shareState, setShareState] = useState<"idle" | "copied" | "shared">("idle");
@@ -736,6 +736,11 @@ export default function ServicesPage() {
           currentLang={lang}
           locationName={emergencyCoords.name}
           locationSource={emergencyCoords.source}
+          accuracyM={emergencyCoords.accuracyM}
+          locationTimestamp={emergencyCoords.locationTimestamp}
+          reporterName={user?.name}
+          reporterPhone={user?.mobileNumber}
+          reporterPhoneVerified={user?.phoneVerified}
           isSimulating={isSimulating}
         />
       )}

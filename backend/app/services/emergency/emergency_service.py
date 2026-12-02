@@ -182,6 +182,7 @@ class EmergencyService:
         emergency_nature: EmergencyNature,
         crew_count: int,
         notes: str = "",
+        accuracy_m: Optional[float] = None,
     ) -> str:
         """
         Generates standard IMO / GMDSS compliant MAYDAY voice transcript for VHF Ch 16 radio distress call.
@@ -189,6 +190,8 @@ class EmergencyService:
         lat_dir = "N" if lat >= 0 else "S"
         lon_dir = "E" if lon >= 0 else "W"
         pos_str = f"{abs(lat):.4f}° {lat_dir}, {abs(lon):.4f}° {lon_dir}"
+        acc_str = f" (ACCURACY +/-{round(accuracy_m)} M)" if accuracy_m is not None else ""
+        precise_line = f"PRECISE GPS: {lat:.6f}, {lon:.6f}{acc_str}.\n"
 
         extra_notes = f" ADDITIONAL DETAILS: {notes}." if notes else ""
 
@@ -197,26 +200,60 @@ class EmergencyService:
             f"THIS IS {vessel_name.upper()}, REGISTRATION {reg_no.upper()}.\n"
             f"MAYDAY {vessel_name.upper()}.\n"
             f"POSITION: {pos_str}.\n"
+            f"{precise_line}"
             f"NATURE OF DISTRESS: {emergency_nature.value.upper()}.\n"
             f"PEOPLE AFFECTED: {crew_count if crew_count else 'NOT YET PROVIDED'}.\n"
             f"{extra_notes}\n"
             f"REQUIRE IMMEDIATE RESCUE ASSISTANCE. OVER."
         )
 
-    def broadcast_sos(self, req: SOSBroadcastRequest, user_id: Optional[str] = None) -> SOSBroadcastResponse:
+    @staticmethod
+    def _parse_location_timestamp(raw: Optional[str], fallback: datetime) -> datetime:
+        if not raw:
+            return fallback
+        try:
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            return parsed.astimezone(timezone.utc) if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return fallback
+
+    def broadcast_sos(
+        self,
+        req: SOSBroadcastRequest,
+        user_id: Optional[str] = None,
+        reporter_user: Optional[Any] = None,
+    ) -> SOSBroadcastResponse:
         """
-        Processes instantaneous SOS distress beacon, logs record, and formats hotlines.
+        Processes instantaneous SOS distress beacon, logs precise telemetry, and formats hotlines.
+        Note: Matsya records the SOS for coastal monitoring officers and does not dispatch rescue services.
         """
+        now_utc = datetime.now(timezone.utc)
+        location_ts = self._parse_location_timestamp(req.location_timestamp, now_utc)
+        reporter_name = (
+            (req.reporter_name or "").strip()
+            or (getattr(reporter_user, "name", None) or "").strip()
+            or None
+        )
+        user_phone = (getattr(reporter_user, "mobile_number", None) or "").strip() or None
+        resolved_phone = (req.contact_phone or "").strip() or user_phone
+        phone_verified = bool(
+            resolved_phone
+            and user_phone
+            and resolved_phone == user_phone
+            and getattr(reporter_user, "phone_verified", False)
+        )
+
         sos_id = f"SOS-{uuid.uuid4().hex[:8].upper()}"
         assigned_mrcc = self.route_to_mrcc(req.lat, req.lon)
         mayday = self.generate_mayday_transcript(
-            vessel_name=req.vessel_name or "Person requesting assistance",
+            vessel_name=req.vessel_name or reporter_name or "Person requesting assistance",
             reg_no=req.registration_no or "NOT PROVIDED",
             lat=req.lat,
             lon=req.lon,
             emergency_nature=req.emergency_nature,
             crew_count=req.crew_count,
             notes=req.notes or "",
+            accuracy_m=req.accuracy_m,
         )
 
         hotlines = [
@@ -226,27 +263,32 @@ class EmergencyService:
             {"agency": "NDRF Disaster Relief", "number": "1078", "type": "Disaster Helpline"},
         ]
 
+        recorded_telemetry = {
+            "lat": req.lat,
+            "lon": req.lon,
+            "accuracy_m": req.accuracy_m,
+            "location_timestamp": location_ts.isoformat(),
+            "reporter_name": reporter_name,
+            "crew_count": req.crew_count,
+            "emergency_nature": req.emergency_nature.value,
+            "contact_phone": resolved_phone,
+            "contact_phone_verified": phone_verified,
+            "vessel_name": req.vessel_name,
+            "registration_no": req.registration_no,
+            "notes": req.notes or "",
+            "location_name": req.location_name,
+            "location_source": req.location_source,
+        }
+
         response = SOSBroadcastResponse(
             sos_id=sos_id,
             status="RECEIVED",
-            broadcast_timestamp=datetime.now(timezone.utc).isoformat(),
+            broadcast_timestamp=now_utc.isoformat(),
             assigned_mrcc=assigned_mrcc,
             mayday_message=mayday,
             emergency_hotlines=hotlines,
-            recorded_telemetry={
-                "lat": req.lat,
-                "lon": req.lon,
-                "crew_count": req.crew_count,
-                "emergency_nature": req.emergency_nature.value,
-                "contact_phone": req.contact_phone,
-                "vessel_name": req.vessel_name,
-                "registration_no": req.registration_no,
-                "notes": req.notes or "",
-                "location_name": req.location_name,
-                "location_source": req.location_source,
-            },
+            recorded_telemetry=recorded_telemetry,
         )
-
 
         # Persist to database if available
         try:
@@ -258,20 +300,24 @@ class EmergencyService:
                 db_sos = DBSOSRequest(
                     id=sos_id,
                     user_id=user_id,
-                    vessel_name=req.vessel_name or "Person requesting assistance",
+                    vessel_name=req.vessel_name or reporter_name or "Person requesting assistance",
                     registration_no=req.registration_no or "NOT PROVIDED",
                     latitude=req.lat,
                     longitude=req.lon,
+                    accuracy_m=req.accuracy_m,
+                    reporter_name=reporter_name,
+                    location_timestamp=location_ts,
                     crew_count=req.crew_count,
                     emergency_nature=req.emergency_nature.value if hasattr(req.emergency_nature, "value") else str(req.emergency_nature),
                     notes=req.notes or "",
-                    contact_phone=req.contact_phone,
+                    contact_phone=resolved_phone,
+                    contact_phone_verified=phone_verified,
                     status="RECEIVED",
                     assigned_mrcc=assigned_mrcc,
                     mayday_message=mayday,
                     emergency_hotlines_json=json.dumps(hotlines),
-                    recorded_telemetry_json=json.dumps(response.recorded_telemetry),
-                    created_at=datetime.now(timezone.utc),
+                    recorded_telemetry_json=json.dumps(recorded_telemetry),
+                    created_at=now_utc,
                 )
                 EmergencyRepository.create_sos(db, db_sos)
         except Exception as e:
@@ -288,9 +334,11 @@ class EmergencyService:
             recipients_raw = os.getenv("SOS_ALERT_RECIPIENTS", "").strip()
             if recipients_raw and is_sms_configured():
                 transport = get_sms_transport()
+                acc_note = f" (+/-{round(req.accuracy_m)}m)" if req.accuracy_m is not None else ""
                 sms_body = (
                     f"Matsya SOS {sos_id}: {req.emergency_nature.value} at "
-                    f"{req.lat:.4f},{req.lon:.4f} ({req.location_name or 'Unspecified'}). "
+                    f"{req.lat:.6f},{req.lon:.6f}{acc_note} ({req.location_name or 'Unspecified'}). "
+                    f"Reporter: {reporter_name or 'Unknown'} {resolved_phone or ''}. "
                     f"MRCC: {assigned_mrcc}"
                 )
                 for dest in recipients_raw.split(","):
@@ -315,12 +363,27 @@ class EmergencyService:
                     raise HTTPException(status_code=409, detail="SOS_ALREADY_RESOLVED")
                 row.notes = request.notes
                 if "contact_phone" in request.model_fields_set:
+                    if request.contact_phone != row.contact_phone:
+                        row.contact_phone_verified = False
                     row.contact_phone = request.contact_phone
                 telemetry = json.loads(row.recorded_telemetry_json or "{}")
-                telemetry.update(notes=row.notes, contact_phone=row.contact_phone)
+                telemetry.update(
+                    notes=row.notes,
+                    contact_phone=row.contact_phone,
+                    contact_phone_verified=bool(row.contact_phone_verified),
+                )
                 row.recorded_telemetry_json = json.dumps(telemetry)
                 # Keep operator transcript consistent with the updated details.
-                row.mayday_message = self.generate_mayday_transcript(row.vessel_name, row.registration_no, row.latitude, row.longitude, EmergencyNature(row.emergency_nature), row.crew_count, row.notes)
+                row.mayday_message = self.generate_mayday_transcript(
+                    row.vessel_name,
+                    row.registration_no,
+                    row.latitude,
+                    row.longitude,
+                    EmergencyNature(row.emergency_nature),
+                    row.crew_count,
+                    row.notes,
+                    accuracy_m=row.accuracy_m,
+                )
                 return self._from_db(row)
         except HTTPException:
             raise
@@ -365,7 +428,31 @@ class EmergencyService:
         import json
         ts = row.created_at
         ts_utc = ts.astimezone(timezone.utc) if ts.tzinfo is not None else ts.replace(tzinfo=timezone.utc)
-        return SOSBroadcastResponse(sos_id=row.id, status=row.status, broadcast_timestamp=ts_utc.isoformat(), assigned_mrcc=row.assigned_mrcc, mayday_message=row.mayday_message, emergency_hotlines=json.loads(row.emergency_hotlines_json or "[]"), recorded_telemetry=json.loads(row.recorded_telemetry_json or "{}"))
+        telemetry = json.loads(row.recorded_telemetry_json or "{}")
+        telemetry.setdefault("lat", row.latitude)
+        telemetry.setdefault("lon", row.longitude)
+        if row.accuracy_m is not None:
+            telemetry.setdefault("accuracy_m", row.accuracy_m)
+        if row.reporter_name:
+            telemetry.setdefault("reporter_name", row.reporter_name)
+        if row.contact_phone:
+            telemetry.setdefault("contact_phone", row.contact_phone)
+        telemetry.setdefault("contact_phone_verified", bool(getattr(row, "contact_phone_verified", False)))
+        if row.location_timestamp is not None:
+            loc_ts = row.location_timestamp
+            loc_utc = loc_ts.astimezone(timezone.utc) if loc_ts.tzinfo is not None else loc_ts.replace(tzinfo=timezone.utc)
+            telemetry.setdefault("location_timestamp", loc_utc.isoformat())
+        else:
+            telemetry.setdefault("location_timestamp", ts_utc.isoformat())
+        return SOSBroadcastResponse(
+            sos_id=row.id,
+            status=row.status,
+            broadcast_timestamp=ts_utc.isoformat(),
+            assigned_mrcc=row.assigned_mrcc,
+            mayday_message=row.mayday_message,
+            emergency_hotlines=json.loads(row.emergency_hotlines_json or "[]"),
+            recorded_telemetry=telemetry,
+        )
 
 
 emergency_service = EmergencyService()
