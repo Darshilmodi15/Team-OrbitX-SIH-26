@@ -95,14 +95,20 @@ const MOCK_SNAPSHOT = {
   backend_sha: "test-sha",
 };
 
-async function setupAuthenticatedMocks(page: Page) {
-  await page.addInitScript(() => {
+async function setupAuthenticatedMocks(page: Page, options: { tourCompleted?: boolean } = {}) {
+  const tourCompleted = options.tourCompleted ?? true;
+  await page.addInitScript((completed) => {
     sessionStorage.setItem("orca.auth.session", "test.jwt.token");
     localStorage.setItem(
       "orca_cookie_consent",
       JSON.stringify({ essential: true, telemetry: false, analytics: false, savedAt: "2026-11-29T00:00:00Z" }),
     );
-  });
+    if (completed) {
+      localStorage.setItem("matsya.guided_tour.completed.v1", "1");
+    } else {
+      localStorage.removeItem("matsya.guided_tour.completed.v1");
+    }
+  }, tourCompleted);
 
   await page.route("**/health", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "healthy" }) }),
@@ -284,7 +290,7 @@ for (const vp of VIEWPORTS) {
       await assertNoHorizontalOverflow(page, `/dashboard @ ${vp.width}px`);
 
       // 2. Remaining core routes
-      for (const path of ["/location", "/map", "/assistant", "/alerts", "/services", "/settings"]) {
+      for (const path of ["/location", "/map", "/assistant", "/alerts", "/services", "/settings", "/faq"]) {
         await page.goto(path, { waitUntil: "networkidle" });
         await assertNoHorizontalOverflow(page, `${path} @ ${vp.width}px`);
       }
@@ -310,4 +316,32 @@ test("A3 end-to-end: typing MUM and clicking Mumbai selects it immediately witho
   await expect(input).toHaveValue("Mumbai, Maharashtra");
   await expect(page.getByRole("listbox")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Confirm this location/i })).toBeEnabled();
+});
+
+test("F3 end-to-end: first-visit guided tour opens, advances, skips with memory, and replays from Settings", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setupAuthenticatedMocks(page, { tourCompleted: false });
+
+  await page.goto("/dashboard", { waitUntil: "networkidle" });
+  const popover = page.locator(".driver-popover.matsya-tour-popover");
+  await expect(popover).toBeVisible({ timeout: 5000 });
+  await assertNoHorizontalOverflow(page, "/dashboard (with guided tour) @ 390px");
+
+  // Advance step with Next
+  await popover.getByRole("button", { name: /^Next$/i }).click();
+  await expect(popover.locator(".driver-popover-progress-text")).toContainText(/^2 of /i);
+
+  // Skip closes tour and remembers completion
+  await popover.getByRole("button", { name: /^Skip$/i }).click();
+  await expect(popover).toHaveCount(0);
+  const completed = await page.evaluate(() => localStorage.getItem("matsya.guided_tour.completed.v1"));
+  expect(completed).toBe("1");
+
+  // Replay tour from Settings returns to /dashboard and opens popover again
+  await page.goto("/settings", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /Replay tour/i }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(popover).toBeVisible({ timeout: 5000 });
 });

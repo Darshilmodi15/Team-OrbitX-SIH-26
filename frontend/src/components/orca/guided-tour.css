@@ -1,0 +1,103 @@
+/* Brand-aligned styles for Matsya's driver.js guided walkthrough */
+.driver-popover.matsya-tour-popover {
+  max-width: min(320px, calc(100vw - 24px));
+  background: var(--card, #ffffff);
+  color: var(--card-foreground, #12232b);
+  border: 1px solid var(--border, #d5ece6);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 20px 45px rgba(4, 22, 29, 0.35);
+  font-family: inherit;
+}
+
+.driver-popover.matsya-tour-popover .driver-popover-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--foreground, #12232b);
+  line-height: 1.3;
+  padding-right: 22px;
+}
+
+.driver-popover.matsya-tour-popover .driver-popover-description {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted-foreground, #4a636d);
+}
+
+.driver-popover.matsya-tour-popover .driver-popover-progress-text {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground, #4a636d);
+}
+
+.driver-popover.matsya-tour-popover .driver-popover-footer {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.driver-popover.matsya-tour-popover .driver-popover-navigation-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.driver-popover.matsya-tour-popover button.driver-popover-next-btn {
+  background: #2fb5a3;
+  color: #062126;
+  border: 1px solid #269c8c;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  text-shadow: none;
+  cursor: pointer;
+}
+
+.driver-popover.matsya-tour-popover button.driver-popover-next-btn:hover {
+  filter: brightness(1.06);
+}
+
+.driver-popover.matsya-tour-popover button.driver-popover-prev-btn,
+.driver-popover.matsya-tour-popover button.matsya-tour-skip-btn {
+  background: transparent;
+  color: var(--muted-foreground, #4a636d);
+  border: 1px solid var(--border, #d5ece6);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: none;
+  cursor: pointer;
+}
+
+.driver-popover.matsya-tour-popover button.driver-popover-prev-btn:hover,
+.driver-popover.matsya-tour-popover button.matsya-tour-skip-btn:hover {
+  background: var(--muted, #eef6f4);
+  color: var(--foreground, #12232b);
+}
+
+.driver-popover.matsya-tour-popover .driver-popover-close-btn {
+  color: var(--muted-foreground, #4a636d);
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+}
+
+.driver-popover.matsya-tour-popover .driver-popover-arrow-side-left {
+  border-left-color: var(--card, #ffffff);
+}
+.driver-popover.matsya-tour-popover .driver-popover-arrow-side-right {
+  border-right-color: var(--card, #ffffff);
+}
+.driver-popover.matsya-tour-popover .driver-popover-arrow-side-top {
+  border-top-color: var(--card, #ffffff);
+}
+.driver-popover.matsya-tour-popover .driver-popover-arrow-side-bottom {
+  border-bottom-color: var(--card, #ffffff);
+}

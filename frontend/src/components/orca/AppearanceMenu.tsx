@@ -53,7 +53,7 @@ export function AppearanceMenu() {
     return () => document.removeEventListener("pointerdown", outside);
   }, []);
   return <div ref={ref} className="relative shrink-0" onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }} onKeyDown={event => { if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); } }}>
-    <button ref={trigger} data-appearance-trigger type="button" className="inline-flex size-11 items-center justify-center rounded-md text-foreground hover:bg-muted" aria-label={t("theme.title")} title={t("theme.title")} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(value => !value)}><Type className="size-5" aria-hidden /></button>
+    <button ref={trigger} data-appearance-trigger data-tour="nav-appearance" type="button" className="inline-flex size-10 sm:size-11 items-center justify-center rounded-md text-foreground hover:bg-muted" aria-label={t("theme.title")} title={t("theme.title")} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(value => !value)}><Type className="size-5" aria-hidden /></button>
     {open && <section id={id} aria-label={t("theme.title")} className="appearance-panel absolute right-0 top-full z-50 mt-2 max-h-[70dvh] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-border bg-card p-4 text-card-foreground shadow-xl">
       <h2 className="mb-3 text-sm font-semibold">{t("theme.title")}</h2><AppearanceControls />
     </section>}

@@ -14,6 +14,7 @@ import { useState, type ReactNode } from "react";
 import { MatsyaWordmark } from "./Logo";
 import { LanguageMenu } from "./LanguageMenu";
 import { AppearanceMenu } from "./AppearanceMenu";
+import { GuidedTour } from "./GuidedTour";
 import { Footer } from "@/components/Footer";
 import { useI18n } from "@/lib/orca/i18n";
 import { faqCopy } from "@/lib/orca/faq-copy";
@@ -24,11 +25,11 @@ import { useSession } from "@/lib/orca/session";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { to: "/dashboard", key: "nav.dashboard" as const, Icon: LayoutDashboard },
-  { to: "/map", key: "nav.map" as const, Icon: MapIcon },
-  { to: "/assistant", key: "nav.assistant" as const, Icon: MessageSquare },
-  { to: "/alerts", key: "nav.alerts" as const, Icon: Bell },
-  { to: "/services", key: "nav.services" as const, Icon: LifeBuoy },
+  { to: "/dashboard", key: "nav.dashboard" as const, Icon: LayoutDashboard, tourId: "nav-dashboard" },
+  { to: "/map", key: "nav.map" as const, Icon: MapIcon, tourId: "nav-map" },
+  { to: "/assistant", key: "nav.assistant" as const, Icon: MessageSquare, tourId: "nav-assistant" },
+  { to: "/alerts", key: "nav.alerts" as const, Icon: Bell, tourId: "nav-alerts" },
+  { to: "/services", key: "nav.services" as const, Icon: LifeBuoy, tourId: "nav-services" },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -43,9 +44,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (pathname === "/location" && location?.area !== "coastal") { event.preventDefault(); setLocationNotice(true); }
   };
   const nav = user?.role === "admin"
-    ? [{ to: "/admin", key: t("ops.system"), Icon: LayoutDashboard }, { to: "/settings", key: t("nav.settings"), Icon: Settings }]
+    ? [
+        { to: "/admin", key: t("ops.system"), Icon: LayoutDashboard, tourId: "nav-dashboard" },
+        { to: "/settings", key: t("nav.settings"), Icon: Settings, tourId: "nav-settings" },
+      ]
     : user?.role === "government"
-      ? [{ to: "/officer", key: t("ops.overview"), Icon: LayoutDashboard }, { to: "/map", key: t("nav.map"), Icon: MapIcon }, { to: "/alerts", key: t("nav.alerts"), Icon: Bell }]
+      ? [
+          { to: "/officer", key: t("ops.overview"), Icon: LayoutDashboard, tourId: "nav-dashboard" },
+          { to: "/map", key: t("nav.map"), Icon: MapIcon, tourId: "nav-map" },
+          { to: "/alerts", key: t("nav.alerts"), Icon: Bell, tourId: "nav-alerts" },
+        ]
       : NAV.map((item) => ({ ...item, key: t(item.key) }));
 
   return (
@@ -58,12 +66,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
 
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary">
-            {nav.map(({ to, key, Icon }) => {
+            {nav.map(({ to, key, Icon, tourId }) => {
               const isActive = pathname === to || (to === "/assistant" && pathname.startsWith("/assistant/c/"));
               return (
                 <Link
                   key={to}
                   to={to}
+                  data-tour={tourId}
                   onClick={checkLocation}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
@@ -88,6 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <AppearanceMenu />
             <Link
               to="/faq"
+              data-tour="nav-faq"
               aria-label={faqLabel}
               title={faqLabel}
               aria-current={pathname === "/faq" ? "page" : undefined}
@@ -102,6 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
             <button
               type="button"
+              data-tour="nav-feedback"
               onClick={openFeedbackModal}
               aria-label={feedbackLabel}
               title={feedbackLabel}
@@ -111,6 +122,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
             <Link
               to="/settings"
+              data-tour="nav-settings"
               aria-label={t("nav.settings")}
               className="inline-flex size-9 sm:size-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
@@ -209,12 +221,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         aria-label="Primary mobile"
       >
         <ul className="grid" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
-          {nav.slice(0, 5).map(({ to, key, Icon }) => {
+          {nav.slice(0, 5).map(({ to, key, Icon, tourId }) => {
             const isActive = pathname === to || (to === "/assistant" && pathname.startsWith("/assistant/c/"));
             return (
               <li key={to}>
                 <Link
                   to={to}
+                  data-tour={tourId}
                   onClick={checkLocation}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
@@ -230,6 +243,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </ul>
       </nav>
+      <GuidedTour />
     </div>
   );
 }

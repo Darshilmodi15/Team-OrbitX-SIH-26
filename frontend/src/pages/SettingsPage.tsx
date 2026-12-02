@@ -1,11 +1,12 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { Bell, Download, Loader2, Monitor, Ship, Smartphone, X } from "lucide-react";
+import { Bell, Compass, Download, Loader2, Monitor, Ship, Smartphone, X } from "lucide-react";
 import { AppShell } from "@/components/orca/AppShell";
 import { SEO } from "@/components/SEO";
 import { openCookieSettings } from "@/lib/orca/cookies";
 import { faqCopy } from "@/lib/orca/faq-copy";
 import { feedbackCopy, openFeedbackModal } from "@/lib/orca/feedback-copy";
+import { getTourCopy, scheduleTourReplay } from "@/lib/orca/tour-copy";
 import { SUPPORT_EMAIL } from "@/lib/brand";
 import { useI18n } from "@/lib/orca/i18n";
 import { useSession } from "@/lib/orca/session";
@@ -63,9 +64,11 @@ type BeforeInstallPromptEvent = Event & {
 };
 
 export default function SettingsPage() {
+  const navigate = useNavigate();
   const { lang, t } = useI18n();
   const faqLabel = (faqCopy[lang] ?? faqCopy.en).navLabel;
   const feedbackLabel = (feedbackCopy[lang] ?? feedbackCopy.en).buttonLabel;
+  const tour = getTourCopy(lang);
   const { user, location, signOut, setVesselClass } = useSession();
 
   const [sessions, setSessions] = useState<DeviceSessionInfo[]>([]);
@@ -316,6 +319,31 @@ export default function SettingsPage() {
 
       }
       {/* Privacy & Cookies Section */}
+      <section className="mt-4 rounded-md border border-border bg-card p-4 shadow-xs">
+        <div className="flex items-center gap-2">
+          <Compass className="size-4 text-secondary" aria-hidden />
+          <h2 className="text-sm font-semibold text-foreground">{tour.settingsSectionTitle}</h2>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">{tour.settingsSectionDesc}</p>
+        <button
+          type="button"
+          onClick={() => {
+            scheduleTourReplay();
+            const target =
+              user?.role === "admin"
+                ? "/admin"
+                : user?.role === "government"
+                  ? "/officer"
+                  : "/dashboard";
+            navigate(target);
+          }}
+          className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-semibold text-foreground transition hover:bg-muted shadow-xs"
+        >
+          <Compass className="size-4 text-secondary" aria-hidden />
+          <span>{tour.replayButton}</span>
+        </button>
+      </section>
+
       <section className="mt-4 rounded-md border border-border bg-card p-4 shadow-xs">
         <h2 className="text-sm font-semibold text-foreground">{t("footer.cookies")}</h2>
 

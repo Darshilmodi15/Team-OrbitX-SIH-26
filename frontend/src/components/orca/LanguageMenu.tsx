@@ -38,6 +38,7 @@ export function LanguageMenu() {
         className="inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-md px-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         aria-label={t("lang.title")}
         data-language-trigger
+        data-tour="nav-language"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
       >
