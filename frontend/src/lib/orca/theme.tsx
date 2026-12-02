@@ -100,3 +100,5 @@ export const useTheme = () => {
   }
   return ctx;
 };
+
+export const useOptionalTheme = () => useContext(ThemeContext);

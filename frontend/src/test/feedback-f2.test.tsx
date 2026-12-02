@@ -30,6 +30,7 @@ vi.mock("@/lib/orca/session", () => ({
 describe("F2: Feedback button and modal", () => {
   beforeEach(() => {
     mockSubmitFeedback.mockReset();
+    localStorage.setItem("matsya.guided_tour.completed.v1", "1");
   });
 
   it("opens from the AppShell Feedback button, validates inputs, and submits rating, message, and optional contact", async () => {

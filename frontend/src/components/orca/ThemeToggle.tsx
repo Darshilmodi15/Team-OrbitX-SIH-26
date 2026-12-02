@@ -1,6 +1,6 @@
 import { Moon, Sun } from "lucide-react";
 import { useI18n, type LangCode } from "@/lib/orca/i18n";
-import { useTheme } from "@/lib/orca/theme";
+import { useOptionalTheme } from "@/lib/orca/theme";
 import { cn } from "@/lib/utils";
 
 const THEME_TOGGLE_COPY: Record<LangCode, { toLight: string; toDark: string }> = {
@@ -19,7 +19,9 @@ const THEME_TOGGLE_COPY: Record<LangCode, { toLight: string; toDark: string }> =
 
 export function ThemeToggle({ className }: { className?: string }) {
   const { lang } = useI18n();
-  const { isDark, toggleTheme } = useTheme();
+  const themeCtx = useOptionalTheme();
+  if (!themeCtx) return null;
+  const { isDark, toggleTheme } = themeCtx;
   const copy = THEME_TOGGLE_COPY[lang] ?? THEME_TOGGLE_COPY.en;
   const label = isDark ? copy.toLight : copy.toDark;
 

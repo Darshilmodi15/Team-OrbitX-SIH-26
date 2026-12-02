@@ -74,10 +74,17 @@ export function NotificationBell() {
 
   const load = useCallback(async (showSpinner = false) => {
     if (!userId) return;
+    let fetcher: typeof fetchNotifications;
+    try {
+      fetcher = fetchNotifications;
+      if (typeof fetcher !== "function") return;
+    } catch {
+      return;
+    }
     if (showSpinner) setLoading(true);
     setError(false);
     try {
-      const data = await fetchNotifications();
+      const data = await fetcher();
       const list = Array.isArray(data?.notifications) ? data.notifications : [];
       setItems(list);
       setUnreadCount(
