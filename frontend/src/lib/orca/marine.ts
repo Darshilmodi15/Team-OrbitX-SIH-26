@@ -3,7 +3,7 @@ import { API_BASE_URL } from "@/services/api";
 import type { Alert, ForecastPoint, MarineBundle, MarineSnapshot, MarineTide, SafetyLevel } from "./types";
 
 /**
- * Marine + weather data. The app prefers the ORCA FastAPI backend because it
+ * Marine + weather data. The app prefers the Matsya FastAPI backend because it
  * can layer INCOIS, hazard, geofence, and tide evidence. Open-Meteo remains as
  * the direct public fallback when the frontend is running without the backend.
  */

@@ -1,5 +1,5 @@
 """
-Coastal Safety Notification and Anomaly Monitoring Service for ORCA.
+Coastal Safety Notification and Anomaly Monitoring Service for Matsya (powered by ORCA).
 
 Monitors live marine telemetry, international maritime boundary (IMBL) proximity,
 marine protected area (MPA) reserves, and trajectory anomalies.

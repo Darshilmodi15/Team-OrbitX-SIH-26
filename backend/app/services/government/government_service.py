@@ -1,5 +1,5 @@
 """
-Government Announcements, Policy Circulars, and Maritime Documents Service for ORCA.
+Government Announcements, Policy Circulars, and Maritime Documents Service for Matsya (powered by ORCA).
 """
 import logging
 import uuid

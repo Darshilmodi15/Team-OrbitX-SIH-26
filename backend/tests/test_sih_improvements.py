@@ -1,4 +1,4 @@
-"""Regression & feature tests for SIH 2026 Phase 1-3 upgrades."""
+"""Regression & feature tests for Matsya Phase 1-3 platform upgrades."""
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 from fastapi import HTTPException

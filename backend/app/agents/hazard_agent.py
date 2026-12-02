@@ -28,7 +28,7 @@ def detect_proactive_hazards(
                     message=f'Significant wave height is {wave_h:.2f}m (>2.8m threshold). Immediate harbor return advised for all small and medium crafts.',
                     location_desc=f'{location_name} ({lat:.2f}N, {lon:.2f}E)',
                     timestamp=weather.forecast_time,
-                    source="ORCA heuristic",
+                    source="Matsya heuristic (powered by ORCA)",
                     freshness={"fresh": "FRESH", "live": "FRESH", "cached": "CACHED", "stale": "STALE"}.get(weather.cache_status, "UNAVAILABLE"),
                 )
             )
@@ -41,7 +41,7 @@ def detect_proactive_hazards(
                     message=f'Significant wave height is {wave_h:.2f}m (>1.8m). Caution advised for artisanal fishing vessels and small skiffs.',
                     location_desc=f'{location_name} ({lat:.2f}N, {lon:.2f}E)',
                     timestamp=weather.forecast_time,
-                    source="ORCA heuristic",
+                    source="Matsya heuristic (powered by ORCA)",
                     freshness={"fresh": "FRESH", "live": "FRESH", "cached": "CACHED", "stale": "STALE"}.get(weather.cache_status, "UNAVAILABLE"),
                 )
             )
@@ -55,7 +55,7 @@ def detect_proactive_hazards(
                     message=f'Sustained wind speed is {wind_spd:.1f} km/h (>50 km/h). Structural and capsizing hazard in open waters.',
                     location_desc=f'{location_name} ({lat:.2f}N, {lon:.2f}E)',
                     timestamp=weather.forecast_time,
-                    source="ORCA heuristic",
+                    source="Matsya heuristic (powered by ORCA)",
                     freshness={"fresh": "FRESH", "live": "FRESH", "cached": "CACHED", "stale": "STALE"}.get(weather.cache_status, "UNAVAILABLE"),
                 )
             )
@@ -68,7 +68,7 @@ def detect_proactive_hazards(
                     message=f'Wind speed measured at {wind_spd:.1f} km/h. Sea spray and choppy chop expected.',
                     location_desc=f'{location_name} ({lat:.2f}N, {lon:.2f}E)',
                     timestamp=weather.forecast_time,
-                    source="ORCA heuristic",
+                    source="Matsya heuristic (powered by ORCA)",
                     freshness={"fresh": "FRESH", "live": "FRESH", "cached": "CACHED", "stale": "STALE"}.get(weather.cache_status, "UNAVAILABLE"),
                 )
             )
@@ -76,10 +76,10 @@ def detect_proactive_hazards(
         if weather.weather_code in {95, 96, 99}:
             alerts.append(HazardAlertEvidence(
                 id=f'alert-storm-{round(lat, 2)}-{round(lon, 2)}', severity='warning',
-                title='ORCA: Provider thunderstorm forecast',
+                title='Matsya: Provider thunderstorm forecast',
                 message=f'Provider weather code {weather.weather_code} indicates thunderstorm forecast conditions. This is not a retrieved official cyclone or lightning observation.',
                 location_desc=location_name, timestamp=weather.forecast_time,
-                source='ORCA heuristic',
+                source='Matsya heuristic (powered by ORCA)',
                 freshness={"fresh": "FRESH", "live": "FRESH", "cached": "CACHED", "stale": "STALE"}.get(weather.cache_status, "UNAVAILABLE"),
             ))
 
@@ -92,7 +92,7 @@ def detect_proactive_hazards(
                     message=f'Long-period ocean swell ({weather.wave_period_s:.1f}s) may cause sudden high wave surges and coastal inundation along low-lying coastlines.',
                     location_desc=f'{location_name} ({lat:.2f}N, {lon:.2f}E)',
                     timestamp=weather.forecast_time,
-                    source='ORCA heuristic',
+                    source='Matsya heuristic (powered by ORCA)',
                     freshness={"fresh": "FRESH", "live": "FRESH", "cached": "CACHED", "stale": "STALE"}.get(weather.cache_status, "UNAVAILABLE"),
                 )
             )

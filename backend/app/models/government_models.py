@@ -1,5 +1,5 @@
 """
-Government Announcements, Circulars, and Maritime Schemes Models for ORCA.
+Government Announcements, Circulars, and Maritime Schemes Models for Matsya (powered by ORCA).
 """
 from datetime import datetime, timezone
 from enum import Enum

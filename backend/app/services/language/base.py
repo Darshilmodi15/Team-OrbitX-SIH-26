@@ -1,4 +1,4 @@
-"""Abstract base interface for Indic language and speech providers in ORCA."""
+"""Abstract base interface for Indic language and speech providers in Matsya (powered by ORCA)."""
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Optional
 

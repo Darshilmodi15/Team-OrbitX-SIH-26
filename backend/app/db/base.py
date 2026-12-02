@@ -1,5 +1,5 @@
 """
-SQLAlchemy Base Declarative Configuration with standardized metadata conventions for ORCA.
+SQLAlchemy Base Declarative Configuration with standardized metadata conventions for Matsya (powered by ORCA).
 """
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
@@ -17,5 +17,5 @@ metadata = MetaData(naming_convention=convention)
 
 
 class Base(DeclarativeBase):
-    """Base declarative class for all ORCA database models."""
+    """Base declarative class for all Matsya database models."""
     metadata = metadata

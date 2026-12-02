@@ -33,7 +33,7 @@ def get_pfz_dataset(
 
 @router.get("/pfz/sectors", summary="List advisory sector names and approximate selection hints")
 def get_pfz_sectors() -> List[Dict[str, Any]]:
-    """Bounds are ORCA selection hints, not official polygons or marine boundaries."""
+    """Bounds are Matsya selection hints, not official polygons or marine boundaries."""
     return incois_pfz_service.get_sectors()
 
 

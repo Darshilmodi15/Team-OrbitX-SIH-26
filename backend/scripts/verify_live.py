@@ -1,7 +1,7 @@
 """Real HTTP/provider verification. No mocks; failed or fallback-only flows exit nonzero.
 
-Run from backend: python scripts/verify_live.py --output /tmp/orca-live.json
-Starts temporary local ORCA servers with real providers and isolated persistence.
+Run from backend: python scripts/verify_live.py --output /tmp/matsya-live.json
+Starts temporary local Matsya servers with real providers and isolated persistence.
 Lifespan is disabled to avoid seeding accounts and polling eleven unrelated hubs.
 Only a public test sentence is submitted to the paid Sarvam speech APIs.
 """
@@ -142,7 +142,7 @@ def run():
                         and isinstance(boundary_data.get("inside_eez"), bool)
                         and isinstance(boundary_data.get("distance_to_boundary_km"), (int, float))}
                 speak = client.post("/api/voice/speak", json={
-                    "text": "This is an ORCA voice integration test.", "language": "en"})
+                    "text": "This is a Matsya voice integration test.", "language": "en"})
                 voice = speak.json()
                 checks["sarvam_tts"] = {"http_status": speak.status_code,
                     "source": voice.get("source"), "passed": False}
@@ -154,7 +154,7 @@ def run():
                     checks["sarvam_tts"].update(passed=seconds > 0,
                         audio_bytes=len(audio), duration_seconds=round(seconds, 2))
                     stt = client.post("/api/voice/transcribe", data={"language": "en"},
-                        files={"file": ("orca-verification.wav", audio, "audio/wav")})
+                        files={"file": ("matsya-verification.wav", audio, "audio/wav")})
                     transcript = stt.json()
                     text = transcript.get("transcript", "")
                     checks["sarvam_stt"] = {"http_status": stt.status_code,

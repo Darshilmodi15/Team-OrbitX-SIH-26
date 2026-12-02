@@ -1,5 +1,5 @@
 """
-Super Admin Diagnostics, Fleet Telemetry, and Historical Marine Comparison Service for ORCA.
+Super Admin Diagnostics, Fleet Telemetry, and Historical Marine Comparison Service for Matsya (powered by ORCA).
 Supports querying real persistent database records with statistical fallback.
 """
 import logging

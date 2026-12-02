@@ -15,7 +15,7 @@ const PRODUCTION_API_BASE_URL = 'https://api.matsya.app';
 
 function getApiBaseUrl(): string {
   const configuredUrl = (import.meta.env.VITE_API_BASE_URL || '').trim();
-  const isPlaceholder = configuredUrl.includes('your-orca-backend.onrender.com');
+  const isPlaceholder = configuredUrl.includes('your-matsya-backend.onrender.com') || configuredUrl.includes('your-orca-backend.onrender.com');
   let url = configuredUrl;
 
   if (!url || isPlaceholder) {

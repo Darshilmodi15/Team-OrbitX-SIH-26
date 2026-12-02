@@ -1,5 +1,5 @@
 """
-Ocean Analytics and Marine Ecological Reasoning Agent for ORCA.
+Ocean Analytics and Marine Ecological Reasoning Agent for Matsya (powered by ORCA).
 
 Provides specialized multi-agent reasoning for:
 1. Chlorophyll-a concentration and Sea Surface Temperature (SST) thermal front analysis.
@@ -198,7 +198,7 @@ def analyze_productivity_decline(
         primary_causes=factors,
         recommendations=recommendations,
         analysis_summary=analysis,
-        source="ORCA Marine Ecological Reasoning Engine & CMFRI/INCOIS Oceanographic Synthesis",
+        source="Matsya Marine Ecological Engine (powered by ORCA) & CMFRI/INCOIS Oceanographic Synthesis",
     )
 
 
@@ -351,5 +351,5 @@ def evaluate_zone_avoidance(
         avoided_zones=avoid_items,
         safe_alternative_zones=safe_items,
         summary=summary_text,
-        source="ORCA Multi-Agent Hazard & Geofencing Avoidance Engine",
+        source="Matsya Multi-Agent Hazard & Geofencing Engine (powered by ORCA)",
     )

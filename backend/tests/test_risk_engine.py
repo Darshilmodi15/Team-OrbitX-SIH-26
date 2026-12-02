@@ -88,7 +88,7 @@ class TestRiskEngine(unittest.TestCase):
         self.assertEqual(risk.profile.status_label, "UNSAFE")
         self.assertEqual(risk.profile.storm_risk.level, "HIGH")
         self.assertEqual(risk.profile.gust_risk.level, "HIGH")
-        self.assertIn("ORCA heuristic", risk.reason)
+        self.assertIn("Matsya heuristic assessment (powered by ORCA)", risk.reason)
 
     def test_forecast_horizon_deterioration_trend(self):
         """Verifies that a deteriorating 6-hour forecast triggers proactive caution."""

@@ -25,8 +25,7 @@ export function getLocalizedAppName(lang?: string | null): string {
 }
 
 export const ENGINE_NAME = "ORCA";
-export const ENGINE_FULL_NAME =
-  "ORCA - Marine EcOsystem Reasoning with Collaborative Agents";
+export const ENGINE_FULL_NAME = "ORCA reasoning engine";
 export const TAGLINE = "Matsya, powered by ORCA";
 export const POWERED_BY = "powered by ORCA";
 

@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: orca-live-verification
+  group: matsya-live-verification
   cancel-in-progress: false
 
 jobs:

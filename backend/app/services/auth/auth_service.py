@@ -1,5 +1,5 @@
 """
-Authentication and Role-Based Access Control (RBAC) Service for ORCA.
+Authentication and Role-Based Access Control (RBAC) Service for Matsya (powered by ORCA).
 
 Supports:
 - User registration (Email/Phone + Password + Role) with password salt + hashing
@@ -88,7 +88,7 @@ JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_EXPIRY_SECONDS = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")) * 60
 
 if JWT_ALGORITHM != "HS256":
-    raise RuntimeError("ORCA currently supports JWT_ALGORITHM=HS256 only.")
+    raise RuntimeError("Matsya currently supports JWT_ALGORITHM=HS256 only.")
 if not _raw_jwt_secret:
     if ENVIRONMENT in {"production", "prod"}:
         raise RuntimeError("JWT_SECRET_KEY is required in production.")

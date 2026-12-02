@@ -446,7 +446,7 @@ def portal_login(request: LoginRequest, req: Request, background_tasks: Backgrou
 
 @router.post("/google", response_model=AuthResponse)
 def login_with_google(request: GoogleLoginRequest, req: Request, background_tasks: BackgroundTasks):
-    """Verify a Google ID token before creating an ordinary ORCA session."""
+    """Verify a Google ID token before creating an ordinary Matsya session."""
     from app.services.auth.failed_logins import record_failed_login
     from app.services.notifications.user_emails import extract_approx_location
 
