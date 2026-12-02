@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from app.db.base import Base
 import app.db.models  # Ensures all 16 models are registered in metadata
-from app.db.session import configure_sqlite_connection, get_database_url
+from app.db.session import configure_sqlite_connection, get_database_url, normalize_database_url
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -29,6 +29,9 @@ target_metadata = Base.metadata
 
 
 def get_url() -> str:
+    direct = os.getenv("DIRECT_DATABASE_URL", "").strip()
+    if direct:
+        return normalize_database_url(direct)
     return get_database_url()
 
 

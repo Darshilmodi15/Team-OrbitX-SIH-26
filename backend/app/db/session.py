@@ -15,19 +15,19 @@ from sqlalchemy.pool import StaticPool
 
 logger = logging.getLogger(__name__)
 
-def get_database_url() -> str:
-    """
-    Retrieves and normalizes DATABASE_URL from environment variables.
-    Handles 'postgres://' -> 'postgresql://' conversion for modern SQLAlchemy on Render/Heroku.
-    Defaults to local SQLite if not configured.
-    """
-    url = os.getenv("DATABASE_URL", "").strip()
+def is_neon_url(url: str) -> bool:
+    return "neon.tech" in (url or "").lower()
 
-    # Strip unmatched/wrapping quotes and stray whitespace/newlines if pasted from dashboard UI
-    url = url.strip().strip('"').strip("'").strip()
 
+def is_neon_pooled_url(url: str) -> bool:
+    lowered = (url or "").lower()
+    return is_neon_url(lowered) and ("-pooler." in lowered or "pooler." in lowered)
+
+
+def normalize_database_url(raw_url: str) -> str:
+    """Normalize a PostgreSQL or SQLite URL (postgres:// -> postgresql+psycopg://)."""
+    url = (raw_url or "").strip().strip('"').strip("'").strip()
     if not url or url.lower() in ("none", "null", "undefined", "false", '""', "''"):
-        # Fallback to local SQLite database in workspace
         db_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "orca_dev.db")
         return f"sqlite:///{db_path}"
 
@@ -36,11 +36,9 @@ def get_database_url() -> str:
         if embedded_pg:
             url = embedded_pg.group(1)
 
-    # Fix Render/Heroku postgres:// schema prefix
     if url.startswith("postgres://"):
         url = url.replace("postgres://", "postgresql://", 1)
 
-    # Ensure compatibility with whichever postgres driver is installed (psycopg v3 or psycopg2)
     if url.startswith("postgresql://") and not url.startswith("postgresql+"):
         try:
             importlib.import_module("psycopg")
@@ -51,6 +49,16 @@ def get_database_url() -> str:
                 url = url.replace("postgresql://", "postgresql+psycopg2://", 1)
             except ImportError:
                 pass
+    return url
+
+
+def get_database_url() -> str:
+    """
+    Retrieves and normalizes DATABASE_URL from environment variables.
+    Handles 'postgres://' -> 'postgresql://' conversion for modern SQLAlchemy on Render/Neon.
+    Defaults to local SQLite if not configured.
+    """
+    url = normalize_database_url(os.getenv("DATABASE_URL", ""))
 
     # Safety check: ensure URL is parsable by SQLAlchemy
     try:
@@ -67,25 +75,62 @@ def get_database_url() -> str:
     return url
 
 
-DATABASE_URL = get_database_url()
+def _bounded_env_int(name: str, default: int, *, minimum: int, maximum: int) -> int:
+    try:
+        val = int(os.getenv(name, str(default)).strip())
+        return max(minimum, min(maximum, val))
+    except (ValueError, AttributeError):
+        return default
 
-# Configure engine arguments based on dialect
-connect_args: dict[str, Any] = {}
-engine_kwargs: dict[str, Any] = {"echo": False}
 
-if DATABASE_URL.startswith("sqlite"):
-    connect_args["check_same_thread"] = False
-    connect_args["timeout"] = 30
-    if DATABASE_URL.endswith(":memory:"):
-        engine_kwargs["poolclass"] = StaticPool
-else:
-    # PostgreSQL production pool settings
-    engine_kwargs.update({
+def build_engine_options(url: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Build dialect-appropriate (connect_args, engine_kwargs) tuned for Neon PgBouncer or SQLite (I5)."""
+    c_args: dict[str, Any] = {}
+    e_kwargs: dict[str, Any] = {"echo": False}
+
+    if url.startswith("sqlite"):
+        c_args["check_same_thread"] = False
+        c_args["timeout"] = 30
+        if url.endswith(":memory:"):
+            e_kwargs["poolclass"] = StaticPool
+        return c_args, e_kwargs
+
+    # PostgreSQL / Neon pooled production settings:
+    # - Small steady pool (5 + 5 overflow) fits Render free-tier RAM and Neon PgBouncer cleanly
+    # - pool_recycle=240s (< Neon's 5-min auto-suspend) + pool_pre_ping=True avoids stale socket errors
+    # - prepare_threshold=None prevents PgBouncer transaction-pooling DuplicatePreparedStatement errors in psycopg3
+    pool_size = _bounded_env_int("DB_POOL_SIZE", 5, minimum=1, maximum=30)
+    max_overflow = _bounded_env_int("DB_MAX_OVERFLOW", 5, minimum=0, maximum=30)
+    pool_recycle = _bounded_env_int("DB_POOL_RECYCLE", 240, minimum=30, maximum=3600)
+    pool_timeout = _bounded_env_int("DB_POOL_TIMEOUT", 15, minimum=5, maximum=60)
+    connect_timeout = _bounded_env_int("DB_CONNECT_TIMEOUT", 10, minimum=3, maximum=30)
+
+    c_args["connect_timeout"] = connect_timeout
+    if is_neon_url(url):
+        if "sslmode=" not in url.lower():
+            c_args["sslmode"] = "require"
+        if is_neon_pooled_url(url):
+            if url.startswith("postgresql+psycopg://"):
+                c_args["prepare_threshold"] = None
+        else:
+            logger.warning(
+                "Neon DATABASE_URL does not appear to use a pooled (-pooler) hostname. "
+                "Switch DATABASE_URL to the Neon Pooled connection string for runtime stability "
+                "(and optionally put the direct URL in DIRECT_DATABASE_URL for Alembic migrations)."
+            )
+
+    e_kwargs.update({
         "pool_pre_ping": True,
-        "pool_size": int(os.getenv("DB_POOL_SIZE", "10")),
-        "max_overflow": int(os.getenv("DB_MAX_OVERFLOW", "20")),
-        "pool_recycle": 1800,  # recycle connections after 30 minutes
+        "pool_size": pool_size,
+        "max_overflow": max_overflow,
+        "pool_recycle": pool_recycle,
+        "pool_timeout": pool_timeout,
     })
+    return c_args, e_kwargs
+
+
+DATABASE_URL = get_database_url()
+connect_args, engine_kwargs = build_engine_options(DATABASE_URL)
 
 def configure_sqlite_connection(
     dbapi_conn,
