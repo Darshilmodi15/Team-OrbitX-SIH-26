@@ -2,7 +2,7 @@ import React from 'react';
 import { useI18n } from '@/lib/orca/i18n';
 import { Link } from 'react-router-dom';
 import { openCookieSettings } from '@/lib/orca/cookies';
-import { getLocalizedAppName, POWERED_BY } from '@/lib/brand';
+import { getLocalizedAppName, POWERED_BY, SUPPORT_EMAIL } from '@/lib/brand';
 
 interface FooterProps {
   currentLang?: string;
@@ -34,10 +34,10 @@ export const Footer: React.FC<FooterProps> = () => {
         </button>
         <span>·</span>
         <a
-          href="mailto:support@matsya.app"
+          href={`mailto:${SUPPORT_EMAIL}`}
           className="hover:text-foreground transition-colors underline-offset-2 hover:underline"
         >
-          support@matsya.app
+          {SUPPORT_EMAIL}
         </a>
 
       </div>

@@ -16,6 +16,31 @@ def simple_conversation(text):
     return bool(re.fullmatch(r"(?:hello|hi|hey|thanks|thank you|good morning|good evening|namaste|namaskar|નમસ્તે|નમસ્કાર|હેલો|આભાર|नमस्ते|नमस्कार|धन्यवाद)[!.?\s]*", text.strip(), re.I))
 
 
+def is_about_matsya_query(english_text: str) -> bool:
+    """Detect static product/contact/policy/limitation questions answered from About Matsya."""
+    q = (english_text or "").strip()
+    if not q:
+        return False
+    # If the user is also asking about live weather/sea/fishing conditions, keep marine routing.
+    if re.search(r"\b(wave|wind|weather|swell|tide|sst|pfz|fish(?:ing)?|safe to go|sea state|storm|cyclone)\b", q, re.I):
+        return False
+    return bool(
+        re.search(
+            r"\b("
+            r"support\s*(?:email|mail|contact|address)|contact\s*(?:matsya|support|us|you|email)|"
+            r"help\s*email|email\s*(?:address|for\s*(?:matsya|support))|"
+            r"privacy\s*policy|terms\s*(?:of\s*(?:service|use)|and\s*conditions)|"
+            r"what\s+is\s+matsya|about\s+matsya|who\s+(?:are\s+you|is\s+sagar\s+mitra|is\s+nakhuda)|"
+            r"what\s+(?:can(?:'t|not)|can)\s+matsya\s+(?:do|not\s+do)|"
+            r"does\s+matsya\s+dispatch|can\s+matsya\s+dispatch|"
+            r"emergency\s*(?:number|numbers|helpline|contact)|coast\s*guard\s*number"
+            r")\b",
+            q,
+            re.I,
+        )
+    )
+
+
 def process_snapshot_chat(request, user, db, provider, history):
     trace = []
     started = perf_counter()
@@ -31,12 +56,13 @@ def process_snapshot_chat(request, user, db, provider, history):
     event("Language selection", "Matsya language layer", detail=decision.response_language)
     english = decision.english_normalized_query or request.message
     general = simple_conversation(request.message) or simple_conversation(english)
-    intent = "general" if general else _fallback_intent(english).get("intent", "general")
+    about_matsya = not general and is_about_matsya_query(english)
+    intent = "about_matsya" if about_matsya else ("general" if general else _fallback_intent(english).get("intent", "general"))
     definition = bool(re.search(r"\b(?:what (?:does|is)|define|meaning of)\s+(?:(?:a|an|the)\s+)?(?:pfz|sst|eez|imbl|swell|chlorophyll)\b", english, re.I)) and not re.search(r"\b(now|today|tomorrow|near|current|my|here)\b", english, re.I)
     # Unknown follow-ups inherit marine context only when a previous assistant
-    # actually used it; greetings and definitions remain provider independent.
+    # actually used it; greetings, definitions, and static About Matsya queries remain provider independent.
     previous = chat_snapshot_from_history(db, user.id, request.session_id)
-    marine = not general and not definition and (intent != "general" or previous is not None or request.snapshot_id is not None)
+    marine = not general and not definition and not about_matsya and (intent != "general" or previous is not None or request.snapshot_id is not None)
     event("Intent routing", "Matsya intent rules", detail=intent)
     snap = None
     effective_date = request.date or datetime.now(IST).date().isoformat()
@@ -77,6 +103,7 @@ def process_snapshot_chat(request, user, db, provider, history):
         ]
 
     location_title = (f"{snap.location.name}; requested time {snap.request.requested_time}" if snap else
+        "Static About Matsya product/contact question. Use only the About Matsya block; no live marine snapshot is needed." if about_matsya else
         "No marine evidence requested for this conversational turn. Do not infer whether the user has a saved location." if general or definition else
         "No marine evidence available. Give general explanations only; ask for a saved location before local advice.")
     answer = DialogueSynthesizer.synthesize_response(user_query=request.message, english_query=english,

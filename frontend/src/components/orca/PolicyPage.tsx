@@ -5,7 +5,7 @@ import { policyCopy } from "@/lib/orca/policy-copy";
 import { LanguageMenu } from "./LanguageMenu";
 import { MatsyaWordmark } from "./Logo";
 import { Footer } from "../Footer";
-const SUPPORT_EMAIL = "support@matsya.app";
+import { SUPPORT_EMAIL } from "@/lib/brand";
 
 function renderPolicyParagraph(text: string) {
  if (!text.includes(SUPPORT_EMAIL)) return text;

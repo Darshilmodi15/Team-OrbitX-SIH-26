@@ -9,7 +9,7 @@ import smtplib
 from typing import Any, Protocol
 import httpx
 
-from app.core.brand import APP_NAME, POWERED_BY
+from app.core.brand import APP_NAME, POWERED_BY, get_support_email
 
 logger = logging.getLogger(__name__)
 
@@ -191,6 +191,7 @@ def render_password_reset_email(raw_token: str, expiry_minutes: int = 15) -> tup
     safe_token = html.escape(raw_token)
     safe_app = html.escape(APP_NAME)
     safe_powered = html.escape(POWERED_BY)
+    safe_support = html.escape(get_support_email())
     html_body = f"""<!doctype html>
 <html lang="en">
   <body style="margin:0;padding:0;background-color:#F2FAF8;color:#12232B;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
@@ -229,7 +230,7 @@ def render_password_reset_email(raw_token: str, expiry_minutes: int = 15) -> tup
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid #E2F1ED;padding-top:14px;">
                   <tr>
                     <td style="font-size:12px;color:#55707A;">
-                      Need help? Contact <a href="mailto:support@matsya.app" style="color:#2FB5A3;text-decoration:none;font-weight:600;">support@matsya.app</a>
+                      Need help? Contact <a href="mailto:{safe_support}" style="color:#2FB5A3;text-decoration:none;font-weight:600;">{safe_support}</a>
                     </td>
                   </tr>
                 </table>
@@ -255,6 +256,7 @@ def render_verification_otp_email(code: str, expiry_minutes: int = 10) -> tuple[
     safe_code = html.escape(code)
     safe_app = html.escape(APP_NAME)
     safe_powered = html.escape(POWERED_BY)
+    safe_support = html.escape(get_support_email())
     html_body = f"""<!doctype html>
 <html lang="en">
   <body style="margin:0;padding:0;background-color:#F2FAF8;color:#12232B;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
@@ -293,7 +295,7 @@ def render_verification_otp_email(code: str, expiry_minutes: int = 10) -> tuple[
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid #E2F1ED;padding-top:14px;">
                   <tr>
                     <td style="font-size:12px;color:#55707A;">
-                      Need help? Contact <a href="mailto:support@matsya.app" style="color:#2FB5A3;text-decoration:none;font-weight:600;">support@matsya.app</a>
+                      Need help? Contact <a href="mailto:{safe_support}" style="color:#2FB5A3;text-decoration:none;font-weight:600;">{safe_support}</a>
                     </td>
                   </tr>
                 </table>

@@ -12,7 +12,14 @@ import logging
 import time
 import threading
 from typing import Any, Dict, List, Optional
-from app.core.brand import APP_NAME, ENGINE_NAME, get_assistant_persona
+from app.core.brand import (
+    APP_NAME,
+    ENGINE_NAME,
+    build_about_matsya_block,
+    get_assistant_persona,
+    get_public_base_url,
+    get_support_email,
+)
 from app.models.agent_models import EvidenceBundle, OperationalRecommendation
 
 logger = logging.getLogger(__name__)
@@ -186,12 +193,18 @@ class DialogueSynthesizer:
             )
 
         persona = get_assistant_persona(target_lang)
+        about_matsya_block = build_about_matsya_block(
+            target_lang, snapshot_token_mode=bool(evidence.marine_snapshot)
+        )
         system_instruction = f"""You are {persona['prompt_name']}, the marine decision-support assistant for {APP_NAME} (powered by {ENGINE_NAME}), serving coastal fishermen, vessel operators, and maritime agencies across all of India's coastal states and union territories.
 When introducing yourself or referring to yourself, use the name {persona['prompt_name']} and refer to the product as {APP_NAME}. Never refer to the product as 'ORCA Marine AI' or 'Matsya Marine AI'.
 Your goal is to provide intelligent, genuine, natural, and helpful advice grounded in the supplied evidence and its actual source.
 
 {turn_greeting_rule}
 
+{about_matsya_block}
+
+LIVE DATA CONTEXT (SEPARATE FROM ABOUT MATSYA):
 CURRENT LOCATION: {location_title}
 CURRENT DATE: {evidence.date}
 AVAILABLE EVIDENCE (may be cached or unavailable):
@@ -386,8 +399,16 @@ Generate the complete, natural response in language '{target_lang}':"""
             raise ProviderUnavailable("EVIDENCE_VALIDATION_FAILED")
         def replace(match):
             path = match.group(1)
-            contact_numbers = {"contacts.emergency": "112", "contacts.coast_guard": "1554",
-                               "contacts.coastal_police": "1093", "radio.distress_channel": "16"}
+            base_url = get_public_base_url()
+            contact_numbers = {
+                "contacts.emergency": "112",
+                "contacts.coast_guard": "1554",
+                "contacts.coastal_police": "1093",
+                "contacts.support_email": get_support_email(),
+                "links.privacy": f"{base_url}/privacy",
+                "links.terms": f"{base_url}/terms",
+                "radio.distress_channel": "16",
+            }
             if path in contact_numbers:
                 return contact_numbers[path]
             if "." in path:

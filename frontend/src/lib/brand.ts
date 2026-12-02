@@ -31,6 +31,9 @@ export const TAGLINE = "Matsya, powered by ORCA";
 export const POWERED_BY = "powered by ORCA";
 
 export const DEFAULT_PUBLIC_BASE_URL = "https://matsya.app";
+export const SUPPORT_EMAIL =
+  (import.meta.env.VITE_SUPPORT_EMAIL || "support@matsya.app").trim() ||
+  "support@matsya.app";
 
 export const BRAND_TOKENS = {
   teal: "#2FB5A3",
