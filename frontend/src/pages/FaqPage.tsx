@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, ChevronDown, HelpCircle, Mail, PhoneCall } from "lucide-react";
 import { AppearanceMenu } from "@/components/orca/AppearanceMenu";
 import { LanguageMenu } from "@/components/orca/LanguageMenu";
+import { ThemeToggle } from "@/components/orca/ThemeToggle";
 import { MatsyaWordmark } from "@/components/orca/Logo";
 import { Footer } from "@/components/Footer";
 import { SEO } from "@/components/SEO";
@@ -47,8 +48,9 @@ export default function FaqPage() {
           <Link to={backTarget}>
             <MatsyaWordmark compact />
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <LanguageMenu />
+            <ThemeToggle />
             <AppearanceMenu />
           </div>
         </div>

@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { useI18n } from "@/lib/orca/i18n";
 import { AppearanceMenu } from "./AppearanceMenu";
+import { ThemeToggle } from "./ThemeToggle";
 import { policyCopy } from "@/lib/orca/policy-copy";
 import { faqCopy } from "@/lib/orca/faq-copy";
 import { LanguageMenu } from "./LanguageMenu";
@@ -72,8 +73,9 @@ export function PolicyPage({ kind }: { kind: "privacy" | "terms" }) {
           <Link to="/">
             <MatsyaWordmark compact />
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <LanguageMenu />
+            <ThemeToggle />
             <AppearanceMenu />
           </div>
         </div>

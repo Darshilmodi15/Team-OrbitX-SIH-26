@@ -13,6 +13,7 @@ import { useState, type ReactNode } from "react";
 
 import { MatsyaWordmark } from "./Logo";
 import { LanguageMenu } from "./LanguageMenu";
+import { ThemeToggle } from "./ThemeToggle";
 import { AppearanceMenu } from "./AppearanceMenu";
 import { NotificationBell } from "./NotificationBell";
 import { GuidedTour } from "./GuidedTour";
@@ -79,12 +80,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                   className={cn(
                     "inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-all",
                     isActive
-                      ? "bg-teal-500/15 text-teal-400 font-bold border border-teal-500/30 shadow-xs"
+                      ? "bg-teal-500/15 text-teal-700 dark:text-teal-400 font-bold border border-teal-500/30 shadow-xs"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >
-                  <Icon className={cn("size-4", isActive ? "text-teal-400" : "text-muted-foreground")} aria-hidden />
-                  <span className={isActive ? "text-teal-400 font-bold" : "text-foreground"}>{key}</span>
+                  <Icon className={cn("size-4", isActive ? "text-teal-700 dark:text-teal-400" : "text-muted-foreground")} aria-hidden />
+                  <span className={isActive ? "text-teal-700 dark:text-teal-400 font-bold" : "text-foreground"}>{key}</span>
                 </Link>
               );
             })}
@@ -95,6 +96,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {t(user?.role === "government" ? "ops.officer" : user?.role === "admin" ? "ops.admin" : "nav.dashboard")}
             </span>}
             <LanguageMenu />
+            <ThemeToggle />
             <AppearanceMenu />
             <NotificationBell />
             <Link
@@ -136,7 +138,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="border-t border-border bg-surface text-surface-foreground">
             <div className="orca-container flex h-9 items-center justify-between gap-2 text-xs">
               <span className="truncate font-medium text-foreground">{location.label}</span>
-              <Link to="/location" className="shrink-0 font-bold text-teal-400 hover:text-teal-300 underline-offset-2 hover:underline">
+              <Link to="/location" className="shrink-0 font-bold text-teal-700 hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300 underline-offset-2 hover:underline">
                 {t("loc.change")}
               </Link>
             </div>
@@ -234,11 +236,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
                     "flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium transition-colors",
-                    isActive ? "text-teal-400 font-bold" : "text-muted-foreground hover:text-foreground",
+                    isActive ? "text-teal-700 dark:text-teal-400 font-bold" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  <Icon className={cn("size-5", isActive ? "text-teal-400" : "text-muted-foreground")} aria-hidden />
-                  <span className={cn("w-full truncate text-center", isActive ? "text-teal-400 font-bold" : "text-foreground")}>{key}</span>
+                  <Icon className={cn("size-5", isActive ? "text-teal-700 dark:text-teal-400" : "text-muted-foreground")} aria-hidden />
+                  <span className={cn("w-full truncate text-center", isActive ? "text-teal-700 dark:text-teal-400 font-bold" : "text-foreground")}>{key}</span>
                 </Link>
               </li>
             );

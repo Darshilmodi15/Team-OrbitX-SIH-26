@@ -35,14 +35,14 @@ export function LanguageMenu() {
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-md px-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="inline-flex h-8 sm:h-9 cursor-pointer items-center gap-1 rounded-md px-1.5 sm:px-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         aria-label={t("lang.title")}
         data-language-trigger
         data-tour="nav-language"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
       >
-        <Languages className="size-5 text-secondary" aria-hidden />
+        <Languages className="size-4 sm:size-5 text-secondary" aria-hidden />
         <span className="hidden max-w-24 truncate text-sm font-medium text-foreground sm:inline">{active?.native}</span>
         <ChevronDown className="size-3.5" aria-hidden />
       </button>

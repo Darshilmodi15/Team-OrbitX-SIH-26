@@ -76,7 +76,7 @@
   --secondary-foreground: #FFFFFF;
 
   --muted: #F1F5F9;
-  --muted-foreground: #64748B;
+  --muted-foreground: #475569;
 
   /* Safety cyan */
   --accent: #0284C7;
@@ -167,6 +167,13 @@
   --danger: #F87171;
   --danger-foreground: #450A0A;
   --danger-surface: rgba(239, 68, 68, 0.16);
+
+  /* High-contrast chart palette for dark backgrounds */
+  --chart-1: #60A5FA;
+  --chart-2: #2DD4BF;
+  --chart-3: #38BDF8;
+  --chart-4: #FBBF24;
+  --chart-5: #4ADE80;
 
   --matsya-loader-bg: var(--matsya-dark-bg);
   --matsya-loader-tile: var(--matsya-dark-tile);
@@ -267,6 +274,49 @@
   background: var(--color-surface);
   font-family: var(--font-sans);
   z-index: 0;
+}
+
+/* Dark theme styling for Leaflet map tiles (standard mode only), controls, scale, and popups */
+.dark .coast-map[data-map-mode="standard"] .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.95) saturate(0.85);
+}
+
+.dark .leaflet-bar a,
+.dark .leaflet-bar a:hover {
+  background-color: var(--card);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+
+.dark .leaflet-bar a:hover {
+  background-color: var(--muted);
+}
+
+.dark .leaflet-control-attribution {
+  background: rgba(23, 23, 23, 0.85);
+  color: #cbd5e1;
+}
+
+.dark .leaflet-control-attribution a {
+  color: #5eead4;
+}
+
+.dark .leaflet-control-scale-line {
+  background: rgba(23, 23, 23, 0.85);
+  border-color: rgba(203, 213, 225, 0.6);
+  color: #f8fafc;
+}
+
+.dark .leaflet-popup-content-wrapper,
+.dark .leaflet-popup-tip,
+.dark .leaflet-tooltip {
+  background-color: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+}
+
+.dark .leaflet-container a.leaflet-popup-close-button {
+  color: #cbd5e1;
 }
 
 /* Subtle Natural Ocean Wave Swell Motion */

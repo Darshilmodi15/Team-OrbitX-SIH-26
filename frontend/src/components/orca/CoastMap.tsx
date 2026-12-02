@@ -924,7 +924,7 @@ export default function CoastMap({
   }, [ready, fitSignal, center.lat, center.lon, snapshot, showPFZ, showConditions]);
 
   return (
-    <div className="coast-map">
+    <div className="coast-map" data-map-mode={satellite ? "satellite" : "standard"}>
       {tileError && (
         <p role="status" className="mb-2 text-sm">
           {onSelect

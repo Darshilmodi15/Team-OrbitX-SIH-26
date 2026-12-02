@@ -69,10 +69,12 @@
 }
 .public-nav [data-language-trigger],
 .public-nav [data-language-trigger] span,
+.public-nav [data-theme-toggle],
 .public-nav [data-appearance-trigger] {
   color: #fff;
 }
 .public-nav [data-language-trigger]:hover,
+.public-nav [data-theme-toggle]:hover,
 .public-nav [data-appearance-trigger]:hover { background: #ffffff1f; }
 .public-signin {
   display: flex;
@@ -183,7 +185,7 @@
 }
 .public-section-title > p:last-child {
   font-size: 0.9375rem;
-  color: #6b7b75;
+  color: #495b54;
   line-height: 1.7;
 }
 .public-feature-grid {
@@ -218,7 +220,7 @@
 }
 .public-feature-grid p {
   font-size: 0.8125rem;
-  color: #63756d;
+  color: #495b54;
   line-height: 1.8;
   margin-top: 12px;
   padding-bottom: 35px;
@@ -258,7 +260,7 @@
 }
 .public-footer p {
   max-width: 470px;
-  color: #66776e;
+  color: #495b54;
   line-height: 1.7;
 }
 .public-footer > div {
@@ -435,6 +437,9 @@
 }
 .dark .auth-mode-switch {
   background: #151b19;
+}
+.dark .auth-mode-switch button {
+  color: #b7c4be;
 }
 .dark .auth-mode-switch button[aria-pressed="true"] {
   background: #34483e;

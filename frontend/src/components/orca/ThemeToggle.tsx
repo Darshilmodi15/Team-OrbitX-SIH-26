@@ -1,93 +1,47 @@
-import React from "react";
-import { Moon, Sun, Monitor } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
+import { useI18n, type LangCode } from "@/lib/orca/i18n";
 import { useTheme } from "@/lib/orca/theme";
 import { cn } from "@/lib/utils";
 
-interface ThemeToggleProps {
-  className?: string;
-  variant?: "icon" | "dropdown" | "pills";
-}
+const THEME_TOGGLE_COPY: Record<LangCode, { toLight: string; toDark: string }> = {
+  en: { toLight: "Switch to light mode", toDark: "Switch to dark mode" },
+  hi: { toLight: "लाइट मोड पर स्विच करें", toDark: "डार्क मोड पर स्विच करें" },
+  gu: { toLight: "લાઇટ મોડ પર સ્વિચ કરો", toDark: "ડાર્ક મોડ પર સ્વિચ કરો" },
+  mr: { toLight: "लाइट मोडवर स्विच करा", toDark: "डार्क मोडवर स्विच करा" },
+  ta: { toLight: "ஒளி பயன்முறைக்கு மாறவும்", toDark: "இருண்ட பயன்முறைக்கு மாறவும்" },
+  te: { toLight: "లైట్ మోడ్‌కు మారండి", toDark: "డార్క్ మోడ్‌కు మారండి" },
+  ml: { toLight: "ലൈറ്റ് മോഡിലേക്ക് മാറുക", toDark: "ഡാർക്ക് മോഡിലേക്ക് മാറുക" },
+  bn: { toLight: "লাইট মোডে পরিবর্তন করুন", toDark: "ডার্ক মোডে পরিবর্তন করুন" },
+  kn: { toLight: "ಲೈಟ್ ಮೋಡ್‌ಗೆ ಬದಲಾಯಿಸಿ", toDark: "ಡಾರ್ಕ್ ಮೋಡ್‌ಗೆ ಬದಲಾಯಿಸಿ" },
+  or: { toLight: "ଲାଇଟ୍ ମୋଡ୍ କୁ ବଦଳାନ୍ତୁ", toDark: "ଡାର୍କ୍ ମୋଡ୍ କୁ ବଦଳାନ୍ତୁ" },
+  pa: { toLight: "ਲਾਈਟ ਮੋਡ 'ਤੇ ਜਾਓ", toDark: "ਡਾਰਕ ਮੋਡ 'ਤੇ ਜਾਓ" },
+};
 
-export const ThemeToggle: React.FC<ThemeToggleProps> = ({
-  className,
-  variant = "icon",
-}) => {
-  const { theme, resolvedTheme, setTheme, toggleTheme } = useTheme();
-
-  if (variant === "pills") {
-    return (
-      <div className={cn("inline-flex items-center rounded-lg border border-border bg-card p-1 text-xs", className)}>
-        <button
-          type="button"
-          onClick={() => setTheme("light")}
-          className={cn(
-            "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium transition-colors cursor-pointer",
-            theme === "light"
-              ? "bg-secondary text-secondary-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          <Sun className="size-3.5" />
-          <span>Light</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setTheme("dark")}
-          className={cn(
-            "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium transition-colors cursor-pointer",
-            theme === "dark"
-              ? "bg-secondary text-secondary-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          <Moon className="size-3.5" />
-          <span>Dark</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setTheme("system")}
-          className={cn(
-            "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium transition-colors cursor-pointer",
-            theme === "system"
-              ? "bg-secondary text-secondary-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          <Monitor className="size-3.5" />
-          <span>System</span>
-        </button>
-      </div>
-    );
-  }
+export function ThemeToggle({ className }: { className?: string }) {
+  const { lang } = useI18n();
+  const { isDark, toggleTheme } = useTheme();
+  const copy = THEME_TOGGLE_COPY[lang] ?? THEME_TOGGLE_COPY.en;
+  const label = isDark ? copy.toLight : copy.toDark;
 
   return (
     <button
       type="button"
+      data-theme-toggle
+      data-tour="nav-theme"
+      aria-label={label}
+      title={label}
+      aria-pressed={isDark}
       onClick={toggleTheme}
-      title={resolvedTheme === "dark" ? "Switch to Light theme (Daylight)" : "Switch to Dark theme (Moonlit)"}
-      aria-label="Toggle Theme"
       className={cn(
-        "relative inline-flex size-10 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white backdrop-blur-sm transition-all hover:bg-white/20 hover:scale-105 active:scale-95 cursor-pointer shadow-sm",
-        className
+        "inline-flex size-8 sm:size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        className,
       )}
     >
-      {/* Animated Sun & Moon Icons */}
-      <Sun
-        className={cn(
-          "size-4.5 text-amber-300 transition-all duration-500 ease-out transform",
-          resolvedTheme === "dark"
-            ? "rotate-90 scale-0 opacity-0 absolute"
-            : "rotate-0 scale-100 opacity-100 drop-shadow-[0_0_8px_rgba(251,191,36,0.8)]"
-        )}
-      />
-      <Moon
-        className={cn(
-          "size-4.5 text-sky-200 transition-all duration-500 ease-out transform",
-          resolvedTheme === "dark"
-            ? "rotate-0 scale-100 opacity-100 drop-shadow-[0_0_8px_rgba(56,189,248,0.8)]"
-            : "-rotate-90 scale-0 opacity-0 absolute"
-        )}
-      />
+      {isDark ? (
+        <Sun className="size-4 sm:size-5" aria-hidden />
+      ) : (
+        <Moon className="size-4 sm:size-5" aria-hidden />
+      )}
     </button>
   );
-};
+}

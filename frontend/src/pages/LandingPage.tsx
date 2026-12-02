@@ -11,6 +11,7 @@ import {
 import { APP_NAME, POWERED_BY, getLocalizedAppName } from "@/lib/brand";
 import { MatsyaLogo } from "@/components/orca/Logo";
 import { LanguageMenu } from "@/components/orca/LanguageMenu";
+import { ThemeToggle } from "@/components/orca/ThemeToggle";
 import { AppearanceMenu } from "@/components/orca/AppearanceMenu";
 import { useI18n } from "@/lib/orca/i18n";
 import { faqCopy } from "@/lib/orca/faq-copy";
@@ -57,6 +58,7 @@ export default function LandingPage() {
             {faqLabel}
           </Link>
           <LanguageMenu />
+          <ThemeToggle />
           <AppearanceMenu />
           <Link to="/login" className="public-signin">
             {t("cta.signIn")}

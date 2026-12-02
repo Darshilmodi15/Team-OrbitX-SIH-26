@@ -20,6 +20,7 @@ import { useI18n } from "@/lib/orca/i18n";
 import { authOceanCopy } from "@/lib/orca/ui-copy";
 import { useSession } from "@/lib/orca/session";
 import { LanguageMenu } from "@/components/orca/LanguageMenu";
+import { ThemeToggle } from "@/components/orca/ThemeToggle";
 import { AppearanceMenu } from "@/components/orca/AppearanceMenu";
 import "@/components/orca/public-pages.css";
 import { SEO } from "@/components/SEO";
@@ -406,7 +407,7 @@ export default function AuthPage() {
               <ArrowLeft className="size-3.5 transition-transform group-hover:-translate-x-0.5" />
               <span>Back to home</span>
             </Link>
-            <div className="flex items-center gap-1"><LanguageMenu /><AppearanceMenu /></div>
+            <div className="flex items-center gap-1"><LanguageMenu /><ThemeToggle /><AppearanceMenu /></div>
           </div>
 
           <div className="flex items-center gap-3">
