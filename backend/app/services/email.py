@@ -34,6 +34,7 @@ class EmailTransport(Protocol):
         body: str,
         html_body: str | None = None,
         reply_to: str | None = None,
+        from_address: str | None = None,
     ) -> EmailDelivery: ...
 
 
@@ -55,6 +56,7 @@ class UnconfiguredEmail:
         body: str,
         html_body: str | None = None,
         reply_to: str | None = None,
+        from_address: str | None = None,
     ) -> EmailDelivery:
         return EmailDelivery("not_sent", reason="No email gateway configured", provider="none")
 
@@ -81,14 +83,16 @@ class ResendEmailTransport:
         body: str,
         html_body: str | None = None,
         reply_to: str | None = None,
+        from_address: str | None = None,
     ) -> EmailDelivery:
         recipient = to_address.strip()
         if not recipient:
             _log_delivery_failure("resend", None, "EmptyRecipient")
             return EmailDelivery("failed", reason="EMPTY_RECIPIENT", provider="resend")
 
+        effective_from = (from_address if from_address is not None else self.from_address).strip()
         payload: dict[str, Any] = {
-            "from": self.from_address,
+            "from": effective_from,
             "to": [recipient],
             "subject": subject,
             "text": body,
@@ -148,15 +152,17 @@ class SMTPEmailTransport:
         body: str,
         html_body: str | None = None,
         reply_to: str | None = None,
+        from_address: str | None = None,
     ) -> EmailDelivery:
         recipient = to_address.strip()
         if not recipient:
             _log_delivery_failure("smtp", None, "EmptyRecipient")
             return EmailDelivery("failed", reason="EMPTY_RECIPIENT", provider="smtp")
 
+        effective_from = (from_address if from_address is not None else self.from_address).strip()
         msg = EmailMessage()
         msg["Subject"] = subject
-        msg["From"] = self.from_address
+        msg["From"] = effective_from
         msg["To"] = recipient
         effective_reply_to = (reply_to if reply_to is not None else self.reply_to).strip()
         if effective_reply_to:

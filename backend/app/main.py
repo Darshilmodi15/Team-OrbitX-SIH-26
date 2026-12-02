@@ -65,6 +65,7 @@ from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router, user_router
 from app.routers.emergency import router as emergency_router
 from app.routers.feedback import router as feedback_router
+from app.routers.founder_email import router as founder_email_router
 from app.routers.government import officer_router, router as government_router
 from app.routers.location import router as location_router
 from app.routers.marine_boundaries import router as marine_boundaries_router
@@ -106,6 +107,7 @@ async def lifespan(app: FastAPI):
     import logging
     import threading
     from app.services.ingestion.incois_ingestion_service import continuous_incois_ingestion_loop
+    from app.services.founder_email import continuous_founder_email_loop
     logger = logging.getLogger("orca_lifespan")
     db_ready_event = threading.Event()
 
@@ -141,15 +143,20 @@ async def lifespan(app: FastAPI):
     ingestion_task = asyncio.create_task(
         continuous_incois_ingestion_loop(provider=incois_provider, ready_event=db_ready_event)
     )
+    founder_email_task = asyncio.create_task(
+        continuous_founder_email_loop(ready_event=db_ready_event)
+    )
     
     yield
 
-    # Clean shutdown of background ingestion
+    # Clean shutdown of background tasks
+    founder_email_task.cancel()
     ingestion_task.cancel()
-    try:
-        await ingestion_task
-    except asyncio.CancelledError:
-        pass
+    for task in (founder_email_task, ingestion_task):
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(
@@ -234,6 +241,7 @@ app.include_router(government_router)
 app.include_router(officer_router)
 app.include_router(emergency_router)
 app.include_router(feedback_router)
+app.include_router(founder_email_router)
 app.include_router(admin_router)
 app.include_router(notifications_router)
 app.include_router(chat_router)

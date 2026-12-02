@@ -46,7 +46,7 @@ def test_alembic_upgrades_cleanly_from_base_and_repairs_legacy_sqlite_0009_stamp
     engine = create_engine(db_url)
     with engine.connect() as conn:
         current = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-    assert current == "0010_user_feedback"
+    assert current == "0011_founder_email"
     assert len(current) <= 32
 
     # 2. Simulate an existing local SQLite DB stamped with the old 36-char 0009 ID
@@ -67,5 +67,5 @@ def test_alembic_upgrades_cleanly_from_base_and_repairs_legacy_sqlite_0009_stamp
     assert "user_feedback" in insp.get_table_names()
     with engine.connect() as conn:
         repaired = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-    assert repaired == "0010_user_feedback"
+    assert repaired == "0011_founder_email"
     engine.dispose()

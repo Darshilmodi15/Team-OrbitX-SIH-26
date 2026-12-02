@@ -38,6 +38,18 @@ services:
         value: Matsya <noreply@matsya.app>
       - key: EMAIL_REPLY_TO
         value: support@matsya.app
+      - key: FOUNDER_EMAIL_ENABLED
+        value: "true"
+      - key: FOUNDER_EMAIL_FROM
+        value: "Darshil from Matsya <darshil@matsya.app>"
+      - key: FOUNDER_EMAIL_REPLY_TO
+        value: darshil@matsya.app
+      - key: FOUNDER_EMAIL_DAILY_CAP
+        value: "50"
+      - key: RESEND_WEBHOOK_SECRET
+        sync: false
+      - key: FOUNDER_EMAIL_CRON_SECRET
+        generateValue: true
       - key: INCOIS_BASE_URL
         value: https://incois.gov.in
       - key: INCOIS_TIMEOUT_SEC
