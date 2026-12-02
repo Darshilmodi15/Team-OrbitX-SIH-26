@@ -13,6 +13,7 @@ import { MatsyaLogo } from "@/components/orca/Logo";
 import { LanguageMenu } from "@/components/orca/LanguageMenu";
 import { AppearanceMenu } from "@/components/orca/AppearanceMenu";
 import { useI18n } from "@/lib/orca/i18n";
+import { faqCopy } from "@/lib/orca/faq-copy";
 import { landingCopy } from "@/lib/orca/ui-copy";
 import { SEO } from "@/components/SEO";
 import { openCookieSettings } from "@/lib/orca/cookies";
@@ -26,6 +27,7 @@ export default function LandingPage() {
   }, []);
   const appName = getLocalizedAppName(lang);
   const copy = landingCopy[lang] ?? landingCopy.en;
+  const faqLabel = (faqCopy[lang] ?? faqCopy.en).navLabel;
   return (
     <div className="public-page">
       <SEO
@@ -49,6 +51,9 @@ export default function LandingPage() {
           <a href="#platform" className="public-overview">
             {copy.explore}
           </a>
+          <Link to="/faq" className="public-overview">
+            {faqLabel}
+          </Link>
           <LanguageMenu />
           <AppearanceMenu />
           <Link to="/login" className="public-signin">
@@ -127,6 +132,7 @@ export default function LandingPage() {
         </Link>
         <p>{t("footer.prototype")}</p>
         <div>
+          <Link to="/faq">{faqLabel}</Link>
           <Link to="/privacy">{t("footer.privacy")}</Link>
           <Link to="/terms">{t("footer.terms")}</Link>
           <button onClick={openCookieSettings}>{t("footer.cookies")}</button>

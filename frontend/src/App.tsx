@@ -27,6 +27,7 @@ const ServicesPage = lazyWithRecovery(() => import("./pages/ServicesPage"));
 const SettingsPage = lazyWithRecovery(() => import("./pages/SettingsPage"));
 const PrivacyPage = lazyWithRecovery(() => import("./pages/PrivacyPage"));
 const TermsPage = lazyWithRecovery(() => import("./pages/TermsPage"));
+const FaqPage = lazyWithRecovery(() => import("./pages/FaqPage"));
 const ThankYouPage = lazyWithRecovery(() => import("./pages/ThankYouPage"));
 const NotFoundPage = lazyWithRecovery(() => import("./pages/NotFoundPage"));
 const OperationsPage = lazyWithRecovery(() => import("./pages/OperationsPage"));
@@ -116,6 +117,7 @@ export default function App() {
                   <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
                   <Route path="/privacy" element={<PrivacyPage />} />
                   <Route path="/terms" element={<TermsPage />} />
+                  <Route path="/faq" element={<FaqPage />} />
                   <Route path="/thank-you" element={<ThankYouPage />} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>

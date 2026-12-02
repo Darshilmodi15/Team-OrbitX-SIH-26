@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import {
   Bell,
+  HelpCircle,
   LayoutDashboard,
   LifeBuoy,
   Map as MapIcon,
@@ -14,6 +15,7 @@ import { LanguageMenu } from "./LanguageMenu";
 import { AppearanceMenu } from "./AppearanceMenu";
 import { Footer } from "@/components/Footer";
 import { useI18n } from "@/lib/orca/i18n";
+import { faqCopy } from "@/lib/orca/faq-copy";
 import { useOptionalLiveLocation } from "@/lib/orca/live-location";
 import { formatAccuracyMeters, formatPreciseCoords } from "@/lib/orca/location-share";
 import { useSession } from "@/lib/orca/session";
@@ -29,6 +31,7 @@ const NAV = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { lang, t } = useI18n();
+  const faqLabel = (faqCopy[lang] ?? faqCopy.en).navLabel;
   const { user, location } = useSession();
   const live = useOptionalLiveLocation();
   const { pathname } = useLocation();
@@ -74,16 +77,30 @@ export function AppShell({ children }: { children: ReactNode }) {
             })}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             {user && user.role !== "user" && <span className="hidden rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-teal-300 sm:inline">
               {t(user?.role === "government" ? "ops.officer" : user?.role === "admin" ? "ops.admin" : "nav.dashboard")}
             </span>}
             <LanguageMenu />
             <AppearanceMenu />
             <Link
+              to="/faq"
+              aria-label={faqLabel}
+              title={faqLabel}
+              aria-current={pathname === "/faq" ? "page" : undefined}
+              className={cn(
+                "inline-flex size-9 sm:size-10 items-center justify-center rounded-md transition-colors",
+                pathname === "/faq"
+                  ? "bg-teal-500/15 text-teal-400"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <HelpCircle className="size-5" aria-hidden />
+            </Link>
+            <Link
               to="/settings"
               aria-label={t("nav.settings")}
-              className="inline-flex size-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="inline-flex size-9 sm:size-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               <Settings className="size-5" aria-hidden />
             </Link>

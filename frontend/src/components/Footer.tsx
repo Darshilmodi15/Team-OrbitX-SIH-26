@@ -2,6 +2,7 @@ import React from 'react';
 import { useI18n } from '@/lib/orca/i18n';
 import { Link } from 'react-router-dom';
 import { openCookieSettings } from '@/lib/orca/cookies';
+import { faqCopy } from '@/lib/orca/faq-copy';
 import { getLocalizedAppName, POWERED_BY, SUPPORT_EMAIL } from '@/lib/brand';
 
 interface FooterProps {
@@ -11,6 +12,7 @@ interface FooterProps {
 export const Footer: React.FC<FooterProps> = () => {
   const { lang, t } = useI18n();
   const appName = getLocalizedAppName(lang);
+  const faqLabel = (faqCopy[lang] ?? faqCopy.en).navLabel;
 
   return (
     <footer className="w-full px-4 py-3 bg-card/90 backdrop-blur-sm border-t border-border text-[11px] text-muted-foreground flex flex-col sm:flex-row items-center justify-between gap-2 select-none">
@@ -21,6 +23,8 @@ export const Footer: React.FC<FooterProps> = () => {
         <span>{t("footer.rights")}</span>
       </div>
       <div className="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
+        <Link to="/faq" className="hover:text-foreground transition-colors">{faqLabel}</Link>
+        <span>·</span>
         <Link to="/privacy" className="hover:text-foreground transition-colors">{t("footer.privacy")}</Link>
         <span>·</span>
         <Link to="/terms" className="hover:text-foreground transition-colors">{t("footer.terms")}</Link>

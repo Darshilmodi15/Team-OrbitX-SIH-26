@@ -21,7 +21,7 @@ export function offlineTripReader(): Plugin {
       this.emitFile({ type: "asset", fileName: "trip-worker.js", source: `
 const CACHE = 'orca-offline-reader-${version}';
 const READER = '/offline-trip-reader.html';
-const ROUTES = new Set(['/', '/dashboard', '/map', '/location', '/assistant', '/alerts', '/services', '/emergency', '/settings', '/admin', '/officer', '/operations', '/login', '/auth', '/language', '/privacy', '/terms', '/thank-you', READER]);
+const ROUTES = new Set(['/', '/dashboard', '/map', '/location', '/assistant', '/alerts', '/services', '/emergency', '/settings', '/admin', '/officer', '/operations', '/login', '/auth', '/language', '/privacy', '/terms', '/faq', '/thank-you', READER]);
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE)

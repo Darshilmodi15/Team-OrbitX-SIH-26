@@ -4,6 +4,8 @@ import { Bell, Download, Loader2, Monitor, Ship, Smartphone, X } from "lucide-re
 import { AppShell } from "@/components/orca/AppShell";
 import { SEO } from "@/components/SEO";
 import { openCookieSettings } from "@/lib/orca/cookies";
+import { faqCopy } from "@/lib/orca/faq-copy";
+import { SUPPORT_EMAIL } from "@/lib/brand";
 import { useI18n } from "@/lib/orca/i18n";
 import { useSession } from "@/lib/orca/session";
 import type { VesselClass } from "@/lib/orca/types";
@@ -60,7 +62,8 @@ type BeforeInstallPromptEvent = Event & {
 };
 
 export default function SettingsPage() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const faqLabel = (faqCopy[lang] ?? faqCopy.en).navLabel;
   const { user, location, signOut, setVesselClass } = useSession();
 
   const [sessions, setSessions] = useState<DeviceSessionInfo[]>([]);
@@ -455,14 +458,17 @@ export default function SettingsPage() {
 
       {/* Footer Links */}
       <p className="mt-6 flex flex-wrap gap-4 text-xs text-muted-foreground">
+        <Link to="/faq" className="hover:text-foreground">
+          {faqLabel}
+        </Link>
         <Link to="/privacy" className="hover:text-foreground">
           {t("footer.privacy")}
         </Link>
         <Link to="/terms" className="hover:text-foreground">
           {t("footer.terms")}
         </Link>
-        <a href="mailto:support@matsya.app" className="hover:text-foreground underline underline-offset-2">
-          Support (support@matsya.app)
+        <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-foreground underline underline-offset-2">
+          Support ({SUPPORT_EMAIL})
         </a>
       </p>
     </AppShell>
