@@ -27,12 +27,20 @@ def test_health_endpoint_reports_api_db_and_email_checks():
     assert "email" in data["checks"]
     assert "synthetic_login" in data
 
+    # HEAD /health must also succeed for external uptime probes (e.g., UptimeRobot HTTP default)
+    head_res = client.head("/health")
+    assert head_res.status_code == 200
+    assert head_res.content == b""
+
 
 def test_health_returns_503_when_database_fails():
     client = TestClient(app)
     with patch("app.services.health_monitor.engine.connect", side_effect=RuntimeError("neon_down")):
         res = client.get("/health")
+        head_res = client.head("/health")
     assert res.status_code == 503
+    assert head_res.status_code == 503
+    assert head_res.content == b""
     data = res.json()
     assert data["status"] == "unhealthy"
     assert data["login_available"] is False

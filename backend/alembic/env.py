@@ -12,7 +12,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from app.db.base import Base
 import app.db.models  # Ensures all 16 models are registered in metadata
-from app.db.session import configure_sqlite_connection, get_database_url, normalize_database_url
+from app.db.session import (
+    configure_sqlite_connection,
+    get_database_url,
+    is_neon_pooled_url,
+    is_neon_url,
+    normalize_database_url,
+)
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -29,8 +35,8 @@ target_metadata = Base.metadata
 
 
 def get_url() -> str:
-    direct = os.getenv("DIRECT_DATABASE_URL", "").strip()
-    if direct:
+    direct = os.getenv("DIRECT_DATABASE_URL", "").strip().strip('"').strip("'").strip()
+    if direct and direct.lower() not in ("none", "null", "undefined", "false"):
         return normalize_database_url(direct)
     return get_database_url()
 
@@ -75,6 +81,13 @@ def run_migrations_online() -> None:
     if is_sqlite:
         connect_args["check_same_thread"] = False
         connect_args["timeout"] = 30
+    else:
+        connect_args["connect_timeout"] = 10
+        if is_neon_url(db_url):
+            if "sslmode=" not in db_url.lower():
+                connect_args["sslmode"] = "require"
+            if is_neon_pooled_url(db_url) and db_url.startswith("postgresql+psycopg://"):
+                connect_args["prepare_threshold"] = None
 
     connectable = engine_from_config(
         configuration,

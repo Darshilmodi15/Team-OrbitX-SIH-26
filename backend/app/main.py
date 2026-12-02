@@ -271,7 +271,7 @@ from app.routers.intelligence import router as intelligence_router
 app.include_router(intelligence_router)
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health_check(
     strict: bool = Query(False, description="Require email provider to be configured and healthy"),
     live_email: Optional[bool] = Query(None, description="Force or skip live email provider probe"),
