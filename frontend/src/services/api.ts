@@ -1297,3 +1297,31 @@ export async function submitFeedback(
   }
   return response.json();
 }
+
+export interface NotificationPreferencesResponse {
+  product_emails_enabled: boolean;
+  browser_chat_notifications_enabled: boolean;
+  security_emails_enabled: boolean;
+  transactional_emails_enabled: boolean;
+  security_locked: boolean;
+  transactional_locked: boolean;
+}
+
+export async function fetchNotificationPreferences(): Promise<NotificationPreferencesResponse> {
+  const response = await apiFetch('/api/notifications/preferences', { method: 'GET' });
+  if (!response.ok) throw new Error(`Preferences unavailable (${response.status})`);
+  return response.json();
+}
+
+export async function updateNotificationPreferences(patch: {
+  product_emails_enabled?: boolean;
+  browser_chat_notifications_enabled?: boolean;
+}): Promise<NotificationPreferencesResponse> {
+  const response = await apiFetch('/api/notifications/preferences', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  if (!response.ok) throw new Error(`Preferences update failed (${response.status})`);
+  return response.json();
+}

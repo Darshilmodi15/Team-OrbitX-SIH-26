@@ -4,15 +4,24 @@ Notifications and Safety Alerts REST Router for Matsya (powered by ORCA).
 from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.orm import Session
 
+from app.db.models import EmailOutbox
+from app.db.session import get_db
 from app.models.notification_models import (
     LocationAlertCheckRequest,
     NotificationsResponse,
     SafetyNotification,
 )
-from app.models.user_models import UserProfile
-from app.routers.auth import get_current_user_from_header, get_optional_current_user
+from app.models.user_models import UserProfile, UserRole
+from app.routers.auth import get_current_user_from_header, get_optional_current_user, require_roles
 from app.services.notifications import notification_service
+from app.services.notifications.outbox import (
+    get_user_preferences_payload,
+    is_sandbox_mode,
+    process_outbox_batch,
+    update_user_preferences,
+)
 from app.services.notifications.push_service import (
     delete_push_subscription,
     get_push_config_status,
@@ -38,6 +47,85 @@ class PushSubscribeRequest(BaseModel):
 class PushUnsubscribeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     endpoint: str = Field(..., min_length=10, max_length=1024)
+
+
+class NotificationPreferencesUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    product_emails_enabled: Optional[bool] = None
+    browser_chat_notifications_enabled: Optional[bool] = None
+
+
+@router.get("/preferences")
+def get_notification_preferences(
+    user: UserProfile = Depends(get_current_user_from_header),
+    db: Session = Depends(get_db),
+):
+    """Returns user email & browser notification preferences (security/transactional cannot be muted)."""
+    return get_user_preferences_payload(db, user.id)
+
+
+@router.patch("/preferences")
+def patch_notification_preferences(
+    request: NotificationPreferencesUpdateRequest,
+    user: UserProfile = Depends(get_current_user_from_header),
+    db: Session = Depends(get_db),
+):
+    """Updates mutable preferences (product emails and browser chat notifications only)."""
+    return update_user_preferences(
+        db,
+        user.id,
+        product_emails_enabled=request.product_emails_enabled,
+        browser_chat_notifications_enabled=request.browser_chat_notifications_enabled,
+    )
+
+
+@router.get("/admin/outbox")
+def list_email_outbox(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    category: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    _admin: UserProfile = Depends(require_roles(UserRole.SUPER_ADMIN)),
+    db: Session = Depends(get_db),
+):
+    """Admin view of durable email outbox entries (sandbox/pending/sent/dead)."""
+    query = db.query(EmailOutbox)
+    if status_filter:
+        query = query.filter(EmailOutbox.status == status_filter.strip().lower())
+    if category:
+        query = query.filter(EmailOutbox.category == category.strip().lower())
+    rows = query.order_by(EmailOutbox.created_at.desc()).limit(limit).all()
+    return {
+        "sandbox_mode": is_sandbox_mode(),
+        "items": [
+            {
+                "id": r.id,
+                "category": r.category,
+                "priority": r.priority,
+                "to_address": r.to_address,
+                "from_address": r.from_address,
+                "subject": r.subject,
+                "language": r.language,
+                "status": r.status,
+                "attempts": r.attempts,
+                "max_attempts": r.max_attempts,
+                "last_error": r.last_error,
+                "provider": r.provider,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+                "sent_at": r.sent_at.isoformat() if r.sent_at else None,
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.post("/admin/outbox/process")
+def trigger_outbox_drain(
+    limit: int = Query(25, ge=1, le=100),
+    _admin: UserProfile = Depends(require_roles(UserRole.SUPER_ADMIN)),
+    db: Session = Depends(get_db),
+):
+    """Manually trigger one outbox worker drain batch (SUPER_ADMIN only)."""
+    return process_outbox_batch(db, limit=limit).to_dict()
 
 
 @router.get("/push/config")

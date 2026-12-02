@@ -7,6 +7,7 @@ import { openCookieSettings } from "@/lib/orca/cookies";
 import { faqCopy } from "@/lib/orca/faq-copy";
 import { feedbackCopy, openFeedbackModal } from "@/lib/orca/feedback-copy";
 import { getTourCopy, scheduleTourReplay } from "@/lib/orca/tour-copy";
+import { notificationPrefsCopy } from "@/lib/orca/notification-prefs-copy";
 import { SUPPORT_EMAIL } from "@/lib/brand";
 import { useI18n } from "@/lib/orca/i18n";
 import { useSession } from "@/lib/orca/session";
@@ -69,6 +70,7 @@ export default function SettingsPage() {
   const faqLabel = (faqCopy[lang] ?? faqCopy.en).navLabel;
   const feedbackLabel = (feedbackCopy[lang] ?? feedbackCopy.en).buttonLabel;
   const tour = getTourCopy(lang);
+  const notifPrefsCopy = notificationPrefsCopy[lang] ?? notificationPrefsCopy.en;
   const { user, location, signOut, setVesselClass } = useSession();
 
   const [sessions, setSessions] = useState<DeviceSessionInfo[]>([]);
@@ -264,6 +266,21 @@ export default function SettingsPage() {
             Vessel profile saved. Marine risk threshold updates apply on next snapshot refresh.
           </p>
         )}
+      </section>
+
+      {/* Email & Notification Preferences */}
+      <section className="mt-4 max-w-xl rounded-md border border-border bg-card p-4 shadow-xs">
+        <div className="flex items-center gap-2">
+          <Bell className="size-4 text-secondary" aria-hidden />
+          <h2 className="text-sm font-semibold text-foreground">{notifPrefsCopy.pageTitle}</h2>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">{notifPrefsCopy.settingsCardDesc}</p>
+        <Link
+          to="/settings/notifications"
+          className="mt-3 inline-flex min-h-11 items-center justify-center rounded-md border border-border bg-card px-4 text-sm font-semibold text-foreground transition hover:bg-muted shadow-xs"
+        >
+          {notifPrefsCopy.manageButton}
+        </Link>
       </section>
 
       {/* Web Push & PWA App Install */}

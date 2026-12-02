@@ -358,6 +358,8 @@ class NotificationPreference(Base):
     sms_enabled = Column(Boolean, default=True, nullable=False)
     push_enabled = Column(Boolean, default=True, nullable=False)
     whatsapp_enabled = Column(Boolean, default=False, nullable=False)
+    product_emails_enabled = Column(Boolean, default=True, nullable=False)
+    browser_chat_notifications_enabled = Column(Boolean, default=True, nullable=False)
     alert_level_threshold = Column(String(20), default="MODERATE", nullable=False)
     created_at = Column(DateTime(timezone=True), default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False)
@@ -439,6 +441,9 @@ class DeviceSession(Base):
     user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     user_agent = Column(String(512), nullable=True)
     device_name = Column(String(255), nullable=True)
+    browser_name = Column(String(64), nullable=True)
+    os_name = Column(String(64), nullable=True)
+    approx_location = Column(String(160), nullable=True)
     ip_address = Column(String(45), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False)
     last_seen_at = Column(DateTime(timezone=True), nullable=True)
@@ -524,4 +529,63 @@ class UserFeedback(Base):
     language = Column(String(16), nullable=True)
     email_delivery_status = Column(String(32), default="pending", nullable=False)
     created_at = Column(DateTime(timezone=True), default=func.now(), nullable=False, index=True)
+
+
+class EmailOutbox(Base):
+    """Durable transactional email outbox processed asynchronously by the background worker."""
+    __tablename__ = "email_outbox"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    idempotency_key = Column(String(160), unique=True, nullable=True, index=True)
+    category = Column(String(24), nullable=False, index=True)  # security, transactional, product, founder
+    priority = Column(Integer, default=50, nullable=False)
+    to_address = Column(String(255), nullable=False, index=True)
+    from_address = Column(String(255), nullable=False)
+    reply_to = Column(String(255), nullable=True)
+    subject = Column(String(255), nullable=False)
+    text_body = Column(Text, nullable=False)
+    html_body = Column(Text, nullable=True)
+    language = Column(String(16), default="en", nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    status = Column(String(24), default="pending", nullable=False, index=True)
+    attempts = Column(Integer, default=0, nullable=False)
+    max_attempts = Column(Integer, default=5, nullable=False)
+    next_attempt_at = Column(DateTime(timezone=True), default=func.now(), nullable=False, index=True)
+    last_error = Column(Text, nullable=True)
+    provider = Column(String(32), nullable=True)
+    metadata_json = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=func.now(), nullable=False, index=True)
+    sent_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_email_outbox_pending_poll", "status", "next_attempt_at", "priority"),
+    )
+
+
+class ChatMisuseLog(Base):
+    """Audit log of flagged chat misuse messages for admin review and graduated warnings."""
+    __tablename__ = "chat_misuse_logs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    conversation_id = Column(String(36), nullable=True, index=True)
+    excerpt = Column(Text, nullable=False)
+    reason = Column(String(64), nullable=False)
+    warning_email_sent = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=func.now(), nullable=False, index=True)
+
+
+class UserNotificationRead(Base):
+    """Per-user durable read receipt for broadcast/global notifications."""
+    __tablename__ = "user_notification_reads"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    notification_id = Column(String(36), ForeignKey("notifications.id", ondelete="CASCADE"), nullable=False, index=True)
+    read_at = Column(DateTime(timezone=True), default=func.now(), nullable=False)
+
+    __table_args__ = (
+        Index("uq_user_notification_reads_pair", "user_id", "notification_id", unique=True),
+    )
+
 

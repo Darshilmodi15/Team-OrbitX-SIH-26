@@ -78,7 +78,7 @@ def test_alembic_0010_user_feedback_upgrade_and_downgrade(tmp_path: Path, monkey
 
 def test_submit_anonymous_feedback_stores_in_db_and_emails_support(monkeypatch):
     transport = _CaptureTransport("sent")
-    monkeypatch.setattr("app.routers.feedback.get_email_transport", lambda: transport)
+    monkeypatch.setattr("app.services.email.get_email_transport", lambda: transport)
 
     client = TestClient(app)
     res = client.post(
@@ -94,7 +94,7 @@ def test_submit_anonymous_feedback_stores_in_db_and_emails_support(monkeypatch):
     assert res.status_code == 201, res.text
     data = res.json()
     assert data["rating"] == 5
-    assert data["email_delivery_status"] == "sent"
+    assert data["email_delivery_status"] == "queued"
     assert data["id"]
 
     db = SessionLocal()
@@ -107,7 +107,7 @@ def test_submit_anonymous_feedback_stores_in_db_and_emails_support(monkeypatch):
         assert row.contact == "fisher.ramesh@example.com"
         assert row.page_path == "/dashboard"
         assert row.language == "gu"
-        assert row.email_delivery_status == "sent"
+        assert row.email_delivery_status == "queued"
     finally:
         db.close()
 
@@ -122,7 +122,7 @@ def test_submit_anonymous_feedback_stores_in_db_and_emails_support(monkeypatch):
 
 def test_submit_authenticated_feedback_links_user_and_handles_missing_contact(monkeypatch):
     transport = _CaptureTransport("sent")
-    monkeypatch.setattr("app.routers.feedback.get_email_transport", lambda: transport)
+    monkeypatch.setattr("app.services.email.get_email_transport", lambda: transport)
 
     client = TestClient(app)
     body, token = register_and_verify(client)
@@ -169,19 +169,19 @@ def test_feedback_validation_and_email_failure_resilience(monkeypatch):
         def send(self, *args, **kwargs):
             raise RuntimeError("Resend timeout")
 
-    monkeypatch.setattr("app.routers.feedback.get_email_transport", lambda: _ExplodingTransport())
+    monkeypatch.setattr("app.services.email.get_email_transport", lambda: _ExplodingTransport())
     res = client.post(
         "/api/feedback",
         json={"rating": 2, "message": "GPS took a few seconds to lock."},
     )
     assert res.status_code == 201
-    assert res.json()["email_delivery_status"] == "failed"
+    assert res.json()["email_delivery_status"] == "queued"
 
     db = SessionLocal()
     try:
         row = db.query(UserFeedback).filter(UserFeedback.id == res.json()["id"]).first()
         assert row is not None
-        assert row.email_delivery_status == "failed"
+        assert row.email_delivery_status == "queued"
     finally:
         db.close()
 

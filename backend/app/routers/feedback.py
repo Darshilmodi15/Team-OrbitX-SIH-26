@@ -4,7 +4,7 @@ import logging
 import re
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
@@ -13,7 +13,8 @@ from app.db.models import UserFeedback, generate_uuid
 from app.db.session import get_db
 from app.models.user_models import UserProfile, UserRole
 from app.routers.auth import get_current_user_from_header, require_roles
-from app.services.email import get_email_transport, render_feedback_email
+from app.services.email import render_feedback_email
+from app.services.notifications.outbox import EmailCategory, enqueue_email
 from app.services.rate_limit import get_client_ip, rate_limiter
 
 logger = logging.getLogger(__name__)
@@ -88,10 +89,11 @@ def _pick_reply_to(contact: Optional[str], user: Optional[UserProfile]) -> Optio
 def submit_feedback(
     payload: FeedbackCreateRequest,
     req: Request,
+    background_tasks: BackgroundTasks,
     authorization: Optional[str] = Header(None),
     db: Session = Depends(get_db),
 ):
-    """Store user feedback in the database and notify support via email."""
+    """Store user feedback in the database and enqueue support email notification via the outbox."""
     user = _resolve_optional_user(authorization)
     rate_key = f"user:{user.id}" if user else f"ip:{get_client_ip(req)}"
     rate_limiter.check("feedback_submit", rate_key, limit=10, window_seconds=3600)
@@ -106,7 +108,7 @@ def submit_feedback(
         contact=payload.contact,
         page_path=payload.page_path,
         language=payload.language,
-        email_delivery_status="pending",
+        email_delivery_status="queued",
         created_at=now,
     )
     db.add(record)
@@ -126,19 +128,22 @@ def submit_feedback(
     )
     reply_to = _pick_reply_to(record.contact, user)
 
-    try:
-        delivery = get_email_transport().send(
-            support_email,
-            subject,
-            text_body,
-            html_body=html_body,
-            reply_to=reply_to,
-        )
-        delivery_status = delivery.status
-    except Exception:
-        logger.warning("feedback_email_exception feedback_id=%s", record.id)
-        delivery_status = "failed"
+    outbox_row = enqueue_email(
+        db,
+        category=EmailCategory.TRANSACTIONAL,
+        to_address=support_email,
+        subject=subject,
+        text_body=text_body,
+        html_body=html_body,
+        reply_to=reply_to,
+        language=record.language or "en",
+        idempotency_key=f"feedback-support:{record.id}",
+        priority=25,
+        metadata={"event": "feedback_support", "feedback_id": record.id},
+        background_tasks=background_tasks,
+    )
 
+    delivery_status = "queued" if outbox_row.status == "pending" else outbox_row.status
     record.email_delivery_status = delivery_status
     db.add(record)
     db.commit()

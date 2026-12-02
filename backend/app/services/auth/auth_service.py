@@ -320,23 +320,32 @@ class AuthService:
         target_email: str,
         code: str,
         background_tasks: Optional[Any] = None,
+        *,
+        language: str = "en",
+        user_id: Optional[str] = None,
     ) -> None:
-        from app.services.email import get_email_transport, render_verification_otp_email
+        from app.db.session import get_db_context
+        from app.services.email import render_verification_otp_email
+        from app.services.notifications.outbox import EmailCategory, enqueue_email
 
-        transport = get_email_transport()
         subject, text_body, html_body = render_verification_otp_email(
             code, expiry_minutes=OTP_EXPIRY_MINUTES
         )
-
-        def _send_otp_email() -> None:
-            delivery = transport.send(target_email, subject, text_body, html_body=html_body)
-            if delivery and getattr(delivery, "status", None) == "not_sent":
-                logger.warning("Email verification OTP not delivered: email transport is unconfigured.")
-
-        if background_tasks is not None:
-            background_tasks.add_task(_send_otp_email)
-        else:
-            _send_otp_email()
+        with get_db_context() as db:
+            enqueue_email(
+                db,
+                category=EmailCategory.SECURITY,
+                to_address=target_email,
+                subject=subject,
+                text_body=text_body,
+                html_body=html_body,
+                language=language or "en",
+                user_id=user_id,
+                priority=5,
+                metadata={"event": "email_otp"},
+                background_tasks=background_tasks,
+                commit=False,
+            )
 
     @staticmethod
     def _create_otp_row(db: Any, user_id: str, email_norm: str, now_utc: datetime) -> str:
@@ -1057,16 +1066,22 @@ class AuthService:
         if not raw_token:
             return
         if is_email and target_email:
-            transport = get_email_transport()
+            from app.services.notifications.outbox import EmailCategory, enqueue_email
+
             subject, text_body, html_body = render_password_reset_email(raw_token, expiry_minutes=15)
-
-            def _send_reset_email() -> None:
-                transport.send(target_email, subject, text_body, html_body=html_body)
-
-            if background_tasks is not None:
-                background_tasks.add_task(_send_reset_email)
-            else:
-                _send_reset_email()
+            with get_db_context() as db:
+                enqueue_email(
+                    db,
+                    category=EmailCategory.SECURITY,
+                    to_address=target_email,
+                    subject=subject,
+                    text_body=text_body,
+                    html_body=html_body,
+                    priority=5,
+                    metadata={"event": "password_reset_request"},
+                    background_tasks=background_tasks,
+                    commit=False,
+                )
         elif not is_email and target_phone:
             sms_transport = get_sms_transport()
             sms_body = f"{APP_NAME} password reset code (valid 15 min): {raw_token}"

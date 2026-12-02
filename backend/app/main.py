@@ -108,6 +108,7 @@ async def lifespan(app: FastAPI):
     import threading
     from app.services.ingestion.incois_ingestion_service import continuous_incois_ingestion_loop
     from app.services.founder_email import continuous_founder_email_loop
+    from app.services.notifications.outbox import continuous_outbox_worker_loop
     logger = logging.getLogger("orca_lifespan")
     db_ready_event = threading.Event()
 
@@ -146,13 +147,17 @@ async def lifespan(app: FastAPI):
     founder_email_task = asyncio.create_task(
         continuous_founder_email_loop(ready_event=db_ready_event)
     )
+    outbox_worker_task = asyncio.create_task(
+        continuous_outbox_worker_loop(ready_event=db_ready_event)
+    )
     
     yield
 
     # Clean shutdown of background tasks
+    outbox_worker_task.cancel()
     founder_email_task.cancel()
     ingestion_task.cancel()
-    for task in (founder_email_task, ingestion_task):
+    for task in (outbox_worker_task, founder_email_task, ingestion_task):
         try:
             await task
         except asyncio.CancelledError:

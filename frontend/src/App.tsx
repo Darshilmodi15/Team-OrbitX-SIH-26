@@ -26,6 +26,7 @@ const AssistantPage = lazyWithRecovery(() => import("./pages/AssistantPage"));
 const AlertsPage = lazyWithRecovery(() => import("./pages/AlertsPage"));
 const ServicesPage = lazyWithRecovery(() => import("./pages/ServicesPage"));
 const SettingsPage = lazyWithRecovery(() => import("./pages/SettingsPage"));
+const NotificationPreferencesPage = lazyWithRecovery(() => import("./pages/NotificationPreferencesPage"));
 const PrivacyPage = lazyWithRecovery(() => import("./pages/PrivacyPage"));
 const TermsPage = lazyWithRecovery(() => import("./pages/TermsPage"));
 const FaqPage = lazyWithRecovery(() => import("./pages/FaqPage"));
@@ -116,6 +117,7 @@ export default function App() {
                   <Route path="/services" element={<ProtectedRoute><LocationGate><ServicesPage /></LocationGate></ProtectedRoute>} />
                   <Route path="/emergency" element={<ProtectedRoute><LocationGate><ServicesPage /></LocationGate></ProtectedRoute>} />
                   <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+                  <Route path="/settings/notifications" element={<ProtectedRoute><NotificationPreferencesPage /></ProtectedRoute>} />
                   <Route path="/privacy" element={<PrivacyPage />} />
                   <Route path="/terms" element={<TermsPage />} />
                   <Route path="/faq" element={<FaqPage />} />

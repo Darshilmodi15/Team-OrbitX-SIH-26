@@ -50,6 +50,14 @@ services:
         sync: false
       - key: FOUNDER_EMAIL_CRON_SECRET
         generateValue: true
+      - key: EMAIL_SANDBOX_MODE
+        value: "false"
+      - key: ADMIN_NOTIFY_EMAIL
+        sync: false
+      - key: ADMIN_ALERT_FROM
+        value: "Matsya Alerts <alerts@matsya.app>"
+      - key: ADMIN_LOGIN_ALERTS
+        value: all
       - key: INCOIS_BASE_URL
         value: https://incois.gov.in
       - key: INCOIS_TIMEOUT_SEC
