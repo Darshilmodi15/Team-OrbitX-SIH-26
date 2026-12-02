@@ -393,7 +393,7 @@ def _record_synthetic_outcome(
                 _synthetic_state["last_alert_sent_at"] = now
                 should_send_failure = True
 
-        consecutive = int(_synthetic_state["consecutive_failures"])
+        consecutive = _synthetic_state["consecutive_failures"]
 
     alert_status = "not_needed"
     if should_send_failure:

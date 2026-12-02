@@ -44,7 +44,7 @@ class EmailVerificationRequiredError(Exception):
     ):
         super().__init__(message)
         self.email = email
-        self.resend_cooldown_seconds = max(0, int(resend_cooldown_seconds))
+        self.resend_cooldown_seconds = max(0, resend_cooldown_seconds)
         self.message = message
 
 
@@ -52,7 +52,7 @@ class OtpCooldownError(Exception):
     """Raised when an OTP resend is requested before the 60-second cooldown expires."""
 
     def __init__(self, retry_after_seconds: int, message: Optional[str] = None):
-        wait = max(1, int(retry_after_seconds))
+        wait = max(1, retry_after_seconds)
         msg = message or f"Please wait {wait} seconds before requesting a new verification code."
         super().__init__(msg)
         self.retry_after_seconds = wait
@@ -83,17 +83,18 @@ def _hash_email_otp(user_id: str, email: str, code: str) -> str:
     return hmac.new(JWT_SECRET.encode("utf-8"), material, hashlib.sha256).hexdigest()
 
 ENVIRONMENT = (os.getenv("APP_ENV") or os.getenv("ENVIRONMENT", "development")).lower()
-JWT_SECRET = os.getenv("JWT_SECRET_KEY") or os.getenv("JWT_SECRET") or os.getenv("ORCA_JWT_SECRET")
+_raw_jwt_secret = os.getenv("JWT_SECRET_KEY") or os.getenv("JWT_SECRET") or os.getenv("ORCA_JWT_SECRET")
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_EXPIRY_SECONDS = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")) * 60
 
 if JWT_ALGORITHM != "HS256":
     raise RuntimeError("ORCA currently supports JWT_ALGORITHM=HS256 only.")
-if not JWT_SECRET:
+if not _raw_jwt_secret:
     if ENVIRONMENT in {"production", "prod"}:
         raise RuntimeError("JWT_SECRET_KEY is required in production.")
-    JWT_SECRET = "development-only-change-me"
+    _raw_jwt_secret = "development-only-change-me"
     logger.warning("JWT_SECRET_KEY is not set; using a development-only secret.")
+JWT_SECRET: str = _raw_jwt_secret
 
 
 import bcrypt

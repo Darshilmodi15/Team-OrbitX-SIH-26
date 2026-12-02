@@ -46,3 +46,8 @@ backend/test-results/
 # Local verification state (sessions and isolated database)
 .local/
 .neon
+
+# Local cleanup working notes (never commit)
+CLEANUP_PLAN.local.md
+CLEANUP_REPORT.local.md
+*.local.md
