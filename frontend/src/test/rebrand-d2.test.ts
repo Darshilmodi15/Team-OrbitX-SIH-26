@@ -23,7 +23,9 @@ describe("Matsya rebrand guard (D2)", () => {
     const offenders: string[] = [];
     const allowedFiles = new Set([
       path.join(SRC_ROOT, "lib", "brand.ts"),
-      path.join(SRC_ROOT, "lib", "orca", "trace-copy.ts"), // Scheduled for Part E4 assistant-name trace update
+      path.join(SRC_ROOT, "lib", "orca", "trace-copy.ts"), // E4 assistant-name trace + powered-by-ORCA engine note
+      path.join(SRC_ROOT, "lib", "orca", "policy-copy.ts"), // F4 legal/policy copy covering Matsya, Sagar Mitra, and ORCA
+      path.join(SRC_ROOT, "components", "orca", "PolicyPage.tsx"), // F4 policy SEO metadata
     ]);
 
     for (const file of walkTsFiles(SRC_ROOT)) {
