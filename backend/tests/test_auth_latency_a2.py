@@ -62,8 +62,13 @@ def test_register_and_login_each_use_single_db_transaction(monkeypatch):
     assert profile.email_verified is False
     assert db_entries == 1, f"Expected 1 DB transaction on register, saw {db_entries}"
     assert reg_ms < 2000, f"Register took {reg_ms:.1f}ms (target <2000ms)"
+    assert len(sent) == 0, "H1: OTP email must be queued in outbox, never sent synchronously inside register()"
 
-    otp_code = re.search(r"\b(\d{6})\b", sent[0]).group(1)
+    from app.services.notifications.outbox import drain_outbox_once_safe
+    with patch("app.services.email.get_email_transport", return_value=_CaptureEmail()):
+        drain_outbox_once_safe()
+
+    otp_code = re.search(r"\b(\d{6})\b", sent[-1]).group(1)
     db_entries = 0
     t_verify = time.perf_counter()
     verified_profile, verify_token = svc.verify_email_otp(email, otp_code)

@@ -111,13 +111,16 @@ def test_submit_anonymous_feedback_stores_in_db_and_emails_support(monkeypatch):
     finally:
         db.close()
 
-    assert len(transport.calls) == 1
-    sent = transport.calls[0]
+    support_calls = [c for c in transport.calls if c["to"] == get_support_email()]
+    assert len(support_calls) == 1
+    sent = support_calls[0]
     assert sent["to"] == get_support_email()
     assert sent["reply_to"] == "fisher.ramesh@example.com"
     assert "5/5" in sent["subject"]
     assert "Veraval wave forecast" in sent["body"]
     assert sent["html"] and "Veraval wave forecast" in sent["html"]
+    user_receipts = [c for c in transport.calls if c["to"] == "fisher.ramesh@example.com"]
+    assert len(user_receipts) == 1
 
 
 def test_submit_authenticated_feedback_links_user_and_handles_missing_contact(monkeypatch):
@@ -151,9 +154,12 @@ def test_submit_authenticated_feedback_links_user_and_handles_missing_contact(mo
     finally:
         db.close()
 
-    assert len(transport.calls) == 1
-    assert transport.calls[0]["reply_to"] == user["email"]
-    assert user["email"] in transport.calls[0]["body"]
+    support_calls = [c for c in transport.calls if c["to"] == get_support_email()]
+    assert len(support_calls) == 1
+    assert support_calls[0]["reply_to"] == user["email"]
+    assert user["email"] in support_calls[0]["body"]
+    user_receipts = [c for c in transport.calls if c["to"] == user["email"] and "feedback" in c["subject"].lower()]
+    assert len(user_receipts) == 1
 
 
 def test_feedback_validation_and_email_failure_resilience(monkeypatch):

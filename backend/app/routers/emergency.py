@@ -2,7 +2,7 @@
 Emergency Services and Maritime SOS Distress REST Router for Matsya (powered by ORCA).
 """
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
 from app.models.emergency_models import (
     EmergencyContact,
@@ -31,7 +31,11 @@ def get_emergency_contacts(
 
 
 @router.post("/sos", response_model=SOSBroadcastResponse, status_code=status.HTTP_201_CREATED)
-def trigger_sos_broadcast(request: SOSBroadcastRequest, user: UserProfile = Depends(get_current_user_from_header)):
+def trigger_sos_broadcast(
+    request: SOSBroadcastRequest,
+    background_tasks: BackgroundTasks,
+    user: UserProfile = Depends(get_current_user_from_header),
+):
     """
     Triggers an instant SOS distress broadcast. Routes coordinates to MRCC Mumbai, Chennai, or Port Blair,
     logs beacon telemetry, and returns IMO-standard MAYDAY VHF Channel 16 transcript and hotlines.
@@ -51,7 +55,26 @@ def trigger_sos_broadcast(request: SOSBroadcastRequest, user: UserProfile = Depe
             row = db.query(UserLocation).filter(UserLocation.user_id == user.id, UserLocation.is_coastal.is_(True)).order_by(UserLocation.created_at.desc(), UserLocation.id.desc()).first()
             if row is None or (row.latitude, row.longitude) != (request.lat, request.lon):
                 raise HTTPException(status_code=409, detail="SOS_SELECTED_LOCATION_CHANGED")
-    return emergency_service.broadcast_sos(request, user_id=user.id, reporter_user=user)
+    response = emergency_service.broadcast_sos(request, user_id=user.id, reporter_user=user)
+    if user.email:
+        from app.db.session import get_db_context
+        from app.services.notifications.user_emails import enqueue_sos_recorded_receipt
+
+        with get_db_context() as db:
+            enqueue_sos_recorded_receipt(
+                db,
+                user_id=user.id,
+                to_address=user.email,
+                name=user.name,
+                language=user.preferred_language,
+                sos_id=response.sos_id,
+                lat=request.lat,
+                lon=request.lon,
+                assigned_mrcc=response.assigned_mrcc,
+                background_tasks=background_tasks,
+                commit=False,
+            )
+    return response
 
 
 @router.get("/sos/active", response_model=List[SOSBroadcastResponse])

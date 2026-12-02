@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.user_models import (
@@ -163,6 +163,7 @@ def get_current_location(
 )
 def start_live_location_sharing(
     request: LiveLocationStartRequest,
+    background_tasks: BackgroundTasks,
     user: UserProfile = Depends(get_current_user_from_header),
 ):
     """Start an explicit-consent live GPS sharing session with automatic expiry."""
@@ -212,6 +213,23 @@ def start_live_location_sharing(
         db.add(row)
         db.flush()
         point = _row_to_point(row)
+        if user.email:
+            from app.services.notifications.user_emails import enqueue_location_shared_receipt
+
+            enqueue_location_shared_receipt(
+                db,
+                user_id=user.id,
+                to_address=user.email,
+                name=user.name,
+                language=user.preferred_language,
+                lat=request.lat,
+                lon=request.lon,
+                accuracy_m=request.accuracy_m,
+                shared_at=recorded_at,
+                session_id=session_id,
+                background_tasks=background_tasks,
+                commit=False,
+            )
 
     return LiveLocationSessionResponse(
         is_active=True,

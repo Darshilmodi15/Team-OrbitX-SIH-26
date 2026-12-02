@@ -157,6 +157,7 @@ def create_token(
     user_agent: str = "",
     ip_address: str = "",
     db: Optional[Any] = None,
+    approx_location: Optional[str] = None,
 ) -> str:
     """Generate a standards-compliant, minimal HS256 JWT and persist DeviceSession."""
     header = {"alg": "HS256", "typ": "JWT"}
@@ -173,28 +174,18 @@ def create_token(
     signature = _b64url(hmac.new(JWT_SECRET.encode(), signing_input, hashlib.sha256).digest())
     from app.db.models import DeviceSession
     from app.db.session import get_db_context
-    # Derive a friendly device name from User-Agent
-    device_name = ""
-    if user_agent:
-        ua_lower = user_agent.lower()
-        if "iphone" in ua_lower or "ipad" in ua_lower:
-            device_name = "iOS Device"
-        elif "android" in ua_lower:
-            device_name = "Android Device"
-        elif "windows" in ua_lower:
-            device_name = "Windows Browser"
-        elif "macintosh" in ua_lower or "mac os" in ua_lower:
-            device_name = "macOS Browser"
-        elif "linux" in ua_lower:
-            device_name = "Linux Browser"
-        else:
-            device_name = "Web Browser"
+    from app.services.notifications.user_emails import parse_user_agent
+
+    browser_name, os_name, device_name = parse_user_agent(user_agent)
     now_utc = datetime.fromtimestamp(payload["iat"], timezone.utc)
     session_row = DeviceSession(
         id=payload["jti"],
         user_id=user_id,
         user_agent=user_agent[:512] if user_agent else None,
         device_name=device_name or None,
+        browser_name=browser_name[:64] if browser_name else None,
+        os_name=os_name[:64] if os_name else None,
+        approx_location=(approx_location or "Unknown city")[:160],
         ip_address=ip_address[:45] if ip_address else None,
         created_at=now_utc,
         last_seen_at=now_utc,
@@ -329,7 +320,7 @@ class AuthService:
         from app.services.notifications.outbox import EmailCategory, enqueue_email
 
         subject, text_body, html_body = render_verification_otp_email(
-            code, expiry_minutes=OTP_EXPIRY_MINUTES
+            code, expiry_minutes=OTP_EXPIRY_MINUTES, language=language or "en"
         )
         with get_db_context() as db:
             enqueue_email(
@@ -471,6 +462,30 @@ class AuthService:
                 user_id = db_user.id
                 user_data["id"] = user_id
                 raw_code = self._create_otp_row(db, user_id, email_norm, now_utc)
+                if raw_code:
+                    from app.services.email import render_verification_otp_email
+                    from app.services.notifications.outbox import EmailCategory, enqueue_email
+
+                    otp_subject, otp_text, otp_html = render_verification_otp_email(
+                        raw_code,
+                        expiry_minutes=OTP_EXPIRY_MINUTES,
+                        language=req.preferred_language or "en",
+                    )
+                    enqueue_email(
+                        db,
+                        category=EmailCategory.SECURITY,
+                        to_address=email_norm,
+                        subject=otp_subject,
+                        text_body=otp_text,
+                        html_body=otp_html,
+                        language=req.preferred_language or "en",
+                        user_id=user_id,
+                        priority=5,
+                        metadata={"event": "email_otp"},
+                        background_tasks=background_tasks,
+                        commit=False,
+                    )
+                    raw_code = None
         except ValueError:
             raise
         except IntegrityError as e:
@@ -497,6 +512,7 @@ class AuthService:
         user_agent: str = "",
         ip_address: str = "",
         background_tasks: Optional[Any] = None,
+        approx_location: Optional[str] = None,
     ) -> Tuple[UserProfile, str]:
         """Authenticates user credentials and issues token in a single DB transaction.
 
@@ -543,6 +559,21 @@ class AuthService:
                             raw_code = self._create_otp_row(db, db_user.id, db_user.email.strip().lower(), now_utc)
                             pending_verification = (db_user.email, OTP_RESEND_COOLDOWN_SECONDS, raw_code)
                     else:
+                        from app.services.notifications.user_emails import (
+                            enqueue_new_signin_alert,
+                            is_new_login_context,
+                            parse_user_agent,
+                        )
+
+                        browser_name, os_name, _ = parse_user_agent(user_agent)
+                        resolved_loc = (approx_location or "Unknown city").strip() or "Unknown city"
+                        is_new_context = is_new_login_context(
+                            db,
+                            db_user.id,
+                            browser_name=browser_name,
+                            os_name=os_name,
+                            approx_location=resolved_loc,
+                        )
                         db_user.last_login = now_utc
                         role_val = UserRole(db_user.role)
                         user_data = {
@@ -570,7 +601,24 @@ class AuthService:
                             user_agent=user_agent,
                             ip_address=ip_address,
                             db=db,
+                            approx_location=resolved_loc,
                         )
+                        if is_new_context and db_user.email:
+                            tok_payload = decode_token(token) or {}
+                            enqueue_new_signin_alert(
+                                db,
+                                user_id=db_user.id,
+                                to_address=db_user.email,
+                                name=db_user.name,
+                                language=db_user.preferred_language,
+                                browser_name=browser_name,
+                                os_name=os_name,
+                                approx_location=resolved_loc,
+                                signed_in_at=now_utc,
+                                session_id=tok_payload.get("jti"),
+                                background_tasks=background_tasks,
+                                commit=False,
+                            )
         except (HTTPException, ValueError):
             raise
         except Exception as e:
@@ -629,6 +677,8 @@ class AuthService:
         code: str,
         user_agent: str = "",
         ip_address: str = "",
+        approx_location: Optional[str] = None,
+        background_tasks: Optional[Any] = None,
     ) -> Tuple[UserProfile, str]:
         """Verifies a 6-digit email OTP, activates the account, and issues a session JWT."""
         from fastapi import HTTPException
@@ -717,6 +767,18 @@ class AuthService:
                                 user_agent=user_agent,
                                 ip_address=ip_address,
                                 db=db,
+                                approx_location=approx_location,
+                            )
+                            from app.services.notifications.user_emails import enqueue_welcome_email
+
+                            enqueue_welcome_email(
+                                db,
+                                user_id=db_user.id,
+                                to_address=email_norm,
+                                name=db_user.name,
+                                language=db_user.preferred_language,
+                                background_tasks=background_tasks,
+                                commit=False,
                             )
         except Exception as exc:
             logger.warning("Email OTP verification failed: %s", type(exc).__name__)
@@ -775,6 +837,8 @@ class AuthService:
         self, subject: str, email: str, name: str,
         authoritative_email: bool, preferred_language: str = "en",
         user_agent: str = "", ip_address: str = "",
+        approx_location: Optional[str] = None,
+        background_tasks: Optional[Any] = None,
     ) -> Tuple[UserProfile, str]:
         """Bind verified Google subjects to durable accounts in a single DB transaction."""
         from fastapi import HTTPException
@@ -794,6 +858,7 @@ class AuthService:
                     .with_for_update(of=User)
                     .first()
                 )
+                created_new_user = False
                 if db_user is None:
                     db_user = (
                         db.query(User)
@@ -815,6 +880,7 @@ class AuthService:
                             email_verified_at=datetime.now(timezone.utc),
                             phone_verified=False,
                         )
+                        created_new_user = True
                     db_user.google_subject = subject
                 if not db_user.is_active:
                     raise HTTPException(status_code=403, detail="This account is disabled.")
@@ -824,10 +890,64 @@ class AuthService:
                     db_user.email_verified_at = now_utc
                 db_user.last_login = now_utc
                 db.flush()
+                from app.services.notifications.user_emails import (
+                    enqueue_new_signin_alert,
+                    enqueue_welcome_email,
+                    is_new_login_context,
+                    parse_user_agent,
+                )
+
+                browser_name, os_name, _ = parse_user_agent(user_agent)
+                resolved_loc = (approx_location or "Unknown city").strip() or "Unknown city"
+                is_new_context = (
+                    False
+                    if created_new_user
+                    else is_new_login_context(
+                        db,
+                        db_user.id,
+                        browser_name=browser_name,
+                        os_name=os_name,
+                        approx_location=resolved_loc,
+                    )
+                )
                 user_id = db_user.id
                 role = db_user.role
                 identity = db_user.email or user_id
-                token = create_token(user_id, role, identity, user_agent, ip_address, db=db)
+                token = create_token(
+                    user_id,
+                    role,
+                    identity,
+                    user_agent,
+                    ip_address,
+                    db=db,
+                    approx_location=resolved_loc,
+                )
+                if created_new_user and db_user.email:
+                    enqueue_welcome_email(
+                        db,
+                        user_id=db_user.id,
+                        to_address=db_user.email,
+                        name=db_user.name,
+                        language=db_user.preferred_language,
+                        background_tasks=background_tasks,
+                        commit=False,
+                    )
+                elif is_new_context and db_user.email:
+                    tok_payload = decode_token(token) or {}
+                    enqueue_new_signin_alert(
+                        db,
+                        user_id=db_user.id,
+                        to_address=db_user.email,
+                        name=db_user.name,
+                        language=db_user.preferred_language,
+                        browser_name=browser_name,
+                        os_name=os_name,
+                        approx_location=resolved_loc,
+                        signed_in_at=now_utc,
+                        session_id=tok_payload.get("jti"),
+                        background_tasks=background_tasks,
+                        commit=False,
+                    )
                 profile = UserProfile(
                     id=db_user.id,
                     name=db_user.name,
@@ -1094,7 +1214,12 @@ class AuthService:
             else:
                 _send_reset_sms()
 
-    def confirm_password_reset(self, token: str, new_password: str) -> None:
+    def confirm_password_reset(
+        self,
+        token: str,
+        new_password: str,
+        background_tasks: Optional[Any] = None,
+    ) -> None:
         """Verifies reset token hash, updates bcrypt password, and revokes active sessions."""
         from app.db.models import DeviceSession, PasswordResetToken, User
         from app.db.session import get_db_context
@@ -1131,6 +1256,19 @@ class AuthService:
                 DeviceSession.user_id == user.id,
                 DeviceSession.revoked_at.is_(None),
             ).update({DeviceSession.revoked_at: now_utc}, synchronize_session=False)
+            if user.email:
+                from app.services.notifications.user_emails import enqueue_password_changed_email
+
+                enqueue_password_changed_email(
+                    db,
+                    user_id=user.id,
+                    to_address=user.email,
+                    name=user.name,
+                    language=user.preferred_language,
+                    changed_at=now_utc,
+                    background_tasks=background_tasks,
+                    commit=False,
+                )
             self._users.pop(user.id, None)
 
     def update_role_safely(self, user_id: str, role: UserRole) -> Optional[UserProfile]:

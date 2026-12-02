@@ -143,6 +143,26 @@ def submit_feedback(
         background_tasks=background_tasks,
     )
 
+    # H2: Also send a localized Matsya receipt email to the submitting user when an email address is available
+    user_receipt_email = (
+        user.email
+        if (user and user.email)
+        else (record.contact if (record.contact and _SIMPLE_EMAIL_RE.match(record.contact)) else None)
+    )
+    if user_receipt_email:
+        from app.services.notifications.user_emails import enqueue_feedback_received_email
+
+        enqueue_feedback_received_email(
+            db,
+            to_address=user_receipt_email,
+            name=user.name if user else None,
+            language=record.language or (user.preferred_language if user else "en"),
+            rating=record.rating,
+            feedback_id=record.id,
+            user_id=user.id if user else None,
+            background_tasks=background_tasks,
+        )
+
     delivery_status = "queued" if outbox_row.status == "pending" else outbox_row.status
     record.email_delivery_status = delivery_status
     db.add(record)

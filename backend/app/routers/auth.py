@@ -135,10 +135,12 @@ def register_user(request: RegisterRequest, req: Request, background_tasks: Back
 
 
 @router.post("/verify-email", response_model=AuthResponse)
-def verify_email(request: VerifyEmailRequest, req: Request):
+def verify_email(request: VerifyEmailRequest, req: Request, background_tasks: BackgroundTasks):
     """
     Verifies the 6-digit email OTP, activates the account, and returns a Bearer JWT session.
     """
+    from app.services.notifications.user_emails import extract_approx_location
+
     client_ip = get_client_ip(req)
     rate_limiter.check("auth_verify_email_ip", client_ip, limit=20, window_seconds=300)
     rate_limiter.check("auth_verify_email_addr", _email_rate_key(request.email), limit=10, window_seconds=300)
@@ -148,6 +150,8 @@ def verify_email(request: VerifyEmailRequest, req: Request):
             code=request.code,
             user_agent=req.headers.get("user-agent", "")[:512],
             ip_address=client_ip,
+            approx_location=extract_approx_location(req.headers),
+            background_tasks=background_tasks,
         )
         return AuthResponse(access_token=token, user=profile)
     except OtpAttemptsExceededError as err:
@@ -195,6 +199,8 @@ def login_user(request: LoginRequest, req: Request, background_tasks: Background
     Authenticates user via email/mobile number and password.
     Unverified email accounts are required to verify via OTP before receiving a session token.
     """
+    from app.services.notifications.user_emails import extract_approx_location
+
     client_ip = get_client_ip(req)
     ident_key = _email_rate_key(request.email_or_phone)
     rate_limiter.check("auth_login", client_ip, limit=20, window_seconds=300)
@@ -206,6 +212,7 @@ def login_user(request: LoginRequest, req: Request, background_tasks: Background
             user_agent=req.headers.get("user-agent", "")[:512],
             ip_address=client_ip,
             background_tasks=background_tasks,
+            approx_location=extract_approx_location(req.headers),
         )
         return AuthResponse(access_token=token, user=profile)
     except EmailVerificationRequiredError as err:
@@ -232,6 +239,8 @@ def portal_login(request: LoginRequest, req: Request, background_tasks: Backgrou
     Strictly rate-limited login endpoint for Matsya Admin (/admin) and Officer (/officer) portals.
     Rejects non-privileged USER accounts with 403.
     """
+    from app.services.notifications.user_emails import extract_approx_location
+
     client_ip = get_client_ip(req)
     ident_key = _email_rate_key(request.email_or_phone)
     rate_limiter.check("auth_portal_login_ip", client_ip, limit=5, window_seconds=900)
@@ -243,6 +252,7 @@ def portal_login(request: LoginRequest, req: Request, background_tasks: Backgrou
             user_agent=req.headers.get("user-agent", "")[:512],
             ip_address=client_ip,
             background_tasks=background_tasks,
+            approx_location=extract_approx_location(req.headers),
         )
     except EmailVerificationRequiredError as err:
         return JSONResponse(
@@ -273,8 +283,10 @@ def portal_login(request: LoginRequest, req: Request, background_tasks: Backgrou
 
 
 @router.post("/google", response_model=AuthResponse)
-def login_with_google(request: GoogleLoginRequest, req: Request):
+def login_with_google(request: GoogleLoginRequest, req: Request, background_tasks: BackgroundTasks):
     """Verify a Google ID token before creating an ordinary ORCA session."""
+    from app.services.notifications.user_emails import extract_approx_location
+
     client_ip = get_client_ip(req)
     rate_limiter.check("auth_google", client_ip, limit=30, window_seconds=60)
     google_client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
@@ -312,6 +324,8 @@ def login_with_google(request: GoogleLoginRequest, req: Request):
         preferred_language=request.preferred_language or "en",
         user_agent=req.headers.get("user-agent", "")[:512],
         ip_address=client_ip,
+        approx_location=extract_approx_location(req.headers),
+        background_tasks=background_tasks,
     )
     return AuthResponse(access_token=token, user=profile)
 
@@ -367,15 +381,116 @@ def forgot_password(request: ForgotPasswordRequest, req: Request, background_tas
 
 
 @router.post("/reset-password")
-def reset_password(request: ResetPasswordRequest, req: Request):
+def reset_password(request: ResetPasswordRequest, req: Request, background_tasks: BackgroundTasks):
     """Completes password reset with a valid single-use reset code and revokes prior sessions."""
     client_ip = get_client_ip(req)
     rate_limiter.check("auth_reset_password", client_ip, limit=10, window_seconds=300)
     try:
-        auth_service.confirm_password_reset(request.token, request.new_password)
+        auth_service.confirm_password_reset(
+            request.token, request.new_password, background_tasks=background_tasks
+        )
         return {"status": "ok", "message": "Password updated successfully. Please sign in again."}
     except ValueError as err:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
+
+
+@user_router.post("/export")
+def export_user_data(
+    background_tasks: BackgroundTasks,
+    user: UserProfile = Depends(get_current_user_from_header),
+):
+    """Export the authenticated user's DPDP Act 2023 data bundle and enqueue a confirmation email."""
+    from datetime import datetime, timezone
+    from app.db.models import ChatHistory, SOSRequest, UserLocation
+    from app.db.session import get_db_context
+    from app.services.notifications.user_emails import enqueue_account_export_email
+
+    rate_limiter.check("user_export", user.id, limit=5, window_seconds=3600)
+    now_utc = datetime.now(timezone.utc)
+    with get_db_context() as db:
+        locs = (
+            db.query(UserLocation)
+            .filter(UserLocation.user_id == user.id)
+            .order_by(UserLocation.created_at.desc())
+            .limit(50)
+            .all()
+        )
+        sos_rows = (
+            db.query(SOSRequest)
+            .filter(SOSRequest.user_id == user.id)
+            .order_by(SOSRequest.created_at.desc())
+            .limit(50)
+            .all()
+        )
+        chat_count = db.query(ChatHistory).filter(ChatHistory.user_id == user.id).count()
+        if user.email:
+            enqueue_account_export_email(
+                db,
+                user_id=user.id,
+                to_address=user.email,
+                name=user.name,
+                language=user.preferred_language,
+                exported_at=now_utc,
+                background_tasks=background_tasks,
+                commit=False,
+            )
+        export_payload = {
+            "exported_at": now_utc.isoformat(),
+            "profile": {
+                "id": user.id,
+                "name": user.name,
+                "email": user.email,
+                "mobile_number": user.mobile_number,
+                "preferred_language": user.preferred_language,
+                "role": user.role.value,
+            },
+            "locations": [
+                {"lat": r.latitude, "lon": r.longitude, "coastal_region": r.coastal_region}
+                for r in locs
+            ],
+            "sos_records": [
+                {"id": r.id, "lat": r.latitude, "lon": r.longitude, "status": r.status}
+                for r in sos_rows
+            ],
+            "chat_message_count": chat_count,
+        }
+    return export_payload
+
+
+@user_router.delete("/account")
+def delete_user_account(
+    background_tasks: BackgroundTasks,
+    user: UserProfile = Depends(get_current_user_from_header),
+):
+    """Deactivate the authenticated user's account, revoke sessions, and enqueue deletion confirmation email."""
+    from datetime import datetime, timezone
+    from app.db.models import DeviceSession, User
+    from app.db.session import get_db_context
+    from app.services.notifications.user_emails import enqueue_account_deleted_email
+
+    now_utc = datetime.now(timezone.utc)
+    with get_db_context() as db:
+        db_user = db.query(User).filter(User.id == user.id).first()
+        if not db_user:
+            raise HTTPException(status_code=404, detail="Account not found.")
+        db_user.is_active = False
+        db.query(DeviceSession).filter(
+            DeviceSession.user_id == user.id,
+            DeviceSession.revoked_at.is_(None),
+        ).update({DeviceSession.revoked_at: now_utc}, synchronize_session=False)
+        if db_user.email:
+            enqueue_account_deleted_email(
+                db,
+                user_id=db_user.id,
+                to_address=db_user.email,
+                name=db_user.name,
+                language=db_user.preferred_language,
+                deleted_at=now_utc,
+                background_tasks=background_tasks,
+                commit=False,
+            )
+    auth_service._users.pop(user.id, None)
+    return {"deleted": True, "deactivated_at": now_utc.isoformat()}
 
 
 @router.get("/sessions")

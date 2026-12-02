@@ -251,8 +251,24 @@ def render_password_reset_email(raw_token: str, expiry_minutes: int = 15) -> tup
     return subject, text_body, html_body
 
 
-def render_verification_otp_email(code: str, expiry_minutes: int = 10) -> tuple[str, str, str]:
+def render_verification_otp_email(
+    code: str, expiry_minutes: int = 10, language: str = "en"
+) -> tuple[str, str, str]:
     """Build subject, plain-text body, and branded table-based HTML (no remote images) for email OTP verification."""
+    norm_lang = (language or "en").strip().lower().split("-")[0].split("_")[0]
+    if norm_lang != "en":
+        from app.services.notifications.user_emails import _strings, render_matsya_branded_email
+
+        s = _strings(norm_lang)
+        text_body, html_body = render_matsya_branded_email(
+            lang=norm_lang,
+            heading=s["otp_heading"],
+            greeting_name=None,
+            body_paragraphs=[s["otp_body"].format(mins=expiry_minutes)],
+            highlight_box=code,
+        )
+        return s["otp_subject"], text_body, html_body
+
     subject = f"{APP_NAME} Email Verification Code"
     text_body = (
         f"Enter this 6-digit verification code within {expiry_minutes} minutes to activate your {APP_NAME} account. "
