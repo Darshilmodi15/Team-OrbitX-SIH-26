@@ -8,6 +8,7 @@ import { LiveLocationProvider } from "@/lib/orca/live-location";
 import { MarineSnapshotProvider } from "@/lib/orca/snapshot";
 import { ThemeProvider } from "@/lib/orca/theme";
 import { CookieBanner } from "./components/CookieBanner";
+import { FeedbackModal } from "./components/orca/FeedbackModal";
 import { RouteAnalyticsListener } from "./lib/orca/analytics";
 import { MatsyaLoader } from "./components/orca/MatsyaLoader";
 import { LocationGate } from "./components/orca/LocationGate";
@@ -123,6 +124,7 @@ export default function App() {
                 </Routes>
               </Suspense>
               <CookieBanner />
+              <FeedbackModal />
             </BrowserRouter>
             <ConsentedAnalytics />
           </MarineSnapshotProvider>

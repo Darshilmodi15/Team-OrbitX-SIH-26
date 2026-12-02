@@ -6,6 +6,7 @@ import {
   LifeBuoy,
   Map as MapIcon,
   MessageSquare,
+  MessageSquarePlus,
   Settings,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -16,6 +17,7 @@ import { AppearanceMenu } from "./AppearanceMenu";
 import { Footer } from "@/components/Footer";
 import { useI18n } from "@/lib/orca/i18n";
 import { faqCopy } from "@/lib/orca/faq-copy";
+import { feedbackCopy, openFeedbackModal } from "@/lib/orca/feedback-copy";
 import { useOptionalLiveLocation } from "@/lib/orca/live-location";
 import { formatAccuracyMeters, formatPreciseCoords } from "@/lib/orca/location-share";
 import { useSession } from "@/lib/orca/session";
@@ -32,6 +34,7 @@ const NAV = [
 export function AppShell({ children }: { children: ReactNode }) {
   const { lang, t } = useI18n();
   const faqLabel = (faqCopy[lang] ?? faqCopy.en).navLabel;
+  const feedbackLabel = (feedbackCopy[lang] ?? feedbackCopy.en).buttonLabel;
   const { user, location } = useSession();
   const live = useOptionalLiveLocation();
   const { pathname } = useLocation();
@@ -97,6 +100,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <HelpCircle className="size-5" aria-hidden />
             </Link>
+            <button
+              type="button"
+              onClick={openFeedbackModal}
+              aria-label={feedbackLabel}
+              title={feedbackLabel}
+              className="inline-flex size-9 sm:size-10 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <MessageSquarePlus className="size-5" aria-hidden />
+            </button>
             <Link
               to="/settings"
               aria-label={t("nav.settings")}

@@ -64,6 +64,7 @@ from app.models.agent_models import (
 from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router, user_router
 from app.routers.emergency import router as emergency_router
+from app.routers.feedback import router as feedback_router
 from app.routers.government import officer_router, router as government_router
 from app.routers.location import router as location_router
 from app.routers.marine_boundaries import router as marine_boundaries_router
@@ -232,6 +233,7 @@ app.include_router(location_router)
 app.include_router(government_router)
 app.include_router(officer_router)
 app.include_router(emergency_router)
+app.include_router(feedback_router)
 app.include_router(admin_router)
 app.include_router(notifications_router)
 app.include_router(chat_router)

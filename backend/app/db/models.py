@@ -506,3 +506,19 @@ class EmailVerificationOTP(Base):
     created_at = Column(DateTime(timezone=True), default=func.now(), nullable=False, index=True)
 
     user = relationship("User", back_populates="email_verification_otps")
+
+
+class UserFeedback(Base):
+    """User-submitted product feedback (rating, message, optional contact) stored and forwarded to support."""
+    __tablename__ = "user_feedback"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    rating = Column(Integer, nullable=False)
+    message = Column(Text, nullable=False)
+    contact = Column(String(255), nullable=True)
+    page_path = Column(String(255), nullable=True)
+    language = Column(String(16), nullable=True)
+    email_delivery_status = Column(String(32), default="pending", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=func.now(), nullable=False, index=True)
+

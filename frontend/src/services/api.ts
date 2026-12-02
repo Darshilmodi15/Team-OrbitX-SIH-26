@@ -1266,3 +1266,34 @@ export async function confirmPasswordReset(token: string, newPassword: string) {
   }
   return response.json();
 }
+
+export interface FeedbackSubmissionPayload {
+  rating: number;
+  message: string;
+  contact?: string;
+  page_path?: string;
+  language?: string;
+}
+
+export interface FeedbackSubmissionResponse {
+  id: string;
+  rating: number;
+  email_delivery_status: string;
+  created_at: string;
+  message: string;
+}
+
+export async function submitFeedback(
+  payload: FeedbackSubmissionPayload,
+): Promise<FeedbackSubmissionResponse> {
+  const response = await apiFetch('/api/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(formatApiDetail(err.detail, 'Feedback submission failed'));
+  }
+  return response.json();
+}

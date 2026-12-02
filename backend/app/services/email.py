@@ -310,6 +310,94 @@ def render_verification_otp_email(code: str, expiry_minutes: int = 10) -> tuple[
     return subject, text_body, html_body
 
 
+def render_feedback_email(
+    *,
+    feedback_id: str,
+    rating: int,
+    message: str,
+    contact: str | None = None,
+    user_name: str | None = None,
+    user_email: str | None = None,
+    page_path: str | None = None,
+    language: str | None = None,
+) -> tuple[str, str, str]:
+    """Render a support notification email for user-submitted product feedback."""
+    stars = "★" * rating + "☆" * (5 - rating)
+    subject = f"[{APP_NAME} Feedback] {rating}/5 — {feedback_id[:8]}"
+    lines = [
+        f"New feedback submitted on {APP_NAME} ({POWERED_BY})",
+        "",
+        f"Feedback ID: {feedback_id}",
+        f"Rating: {rating}/5 ({stars})",
+    ]
+    if contact:
+        lines.append(f"Provided contact: {contact}")
+    if user_name or user_email:
+        who = " / ".join(part for part in (user_name, user_email) if part)
+        lines.append(f"Signed-in user: {who}")
+    if page_path:
+        lines.append(f"Page: {page_path}")
+    if language:
+        lines.append(f"Language: {language}")
+    lines.extend(["", "Message:", message])
+    text_body = "\n".join(lines) + "\n"
+
+    safe_app = html.escape(APP_NAME)
+    safe_powered = html.escape(POWERED_BY)
+    safe_id = html.escape(feedback_id)
+    safe_message = html.escape(message).replace("\n", "<br>")
+    meta_rows = [
+        ("Rating", f"{rating}/5 ({html.escape(stars)})"),
+        ("Feedback ID", safe_id),
+    ]
+    if contact:
+        meta_rows.append(("Provided contact", html.escape(contact)))
+    if user_name or user_email:
+        who = " / ".join(part for part in (user_name, user_email) if part)
+        meta_rows.append(("Signed-in user", html.escape(who)))
+    if page_path:
+        meta_rows.append(("Page", html.escape(page_path)))
+    if language:
+        meta_rows.append(("Language", html.escape(language)))
+
+    rows_html = "".join(
+        f'<tr><td style="padding:6px 10px;font-size:13px;color:#3B545E;font-weight:600;border-bottom:1px solid #E2F1ED;">{k}</td>'
+        f'<td style="padding:6px 10px;font-size:13px;color:#12232B;border-bottom:1px solid #E2F1ED;">{v}</td></tr>'
+        for k, v in meta_rows
+    )
+    html_body = f"""<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:0;background-color:#F2FAF8;color:#12232B;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F2FAF8;padding:24px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#FFFFFF;border:1px solid #D5ECE6;border-radius:12px;overflow:hidden;">
+            <tr>
+              <td style="background-color:#2FB5A3;padding:18px 24px;color:#FFFFFF;">
+                <div style="font-size:20px;font-weight:700;">{safe_app} Feedback</div>
+                <div style="font-size:12px;color:#E8FAF6;">{safe_powered}</div>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:24px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #E2F1ED;border-radius:8px;margin-bottom:18px;">
+                  {rows_html}
+                </table>
+                <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:#3B545E;margin-bottom:6px;">Message</div>
+                <div style="background-color:#F2FAF8;border:1px solid #D5ECE6;border-radius:8px;padding:14px 16px;font-size:14px;line-height:1.6;color:#12232B;">
+                  {safe_message}
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>"""
+    return subject, text_body, html_body
+
+
 def get_email_transport() -> EmailTransport:
     provider = os.getenv("EMAIL_PROVIDER", "smtp").strip().lower()
     resend_key = os.getenv("RESEND_API_KEY", "").strip()

@@ -14,6 +14,7 @@ import { LanguageMenu } from "@/components/orca/LanguageMenu";
 import { AppearanceMenu } from "@/components/orca/AppearanceMenu";
 import { useI18n } from "@/lib/orca/i18n";
 import { faqCopy } from "@/lib/orca/faq-copy";
+import { feedbackCopy, openFeedbackModal } from "@/lib/orca/feedback-copy";
 import { landingCopy } from "@/lib/orca/ui-copy";
 import { SEO } from "@/components/SEO";
 import { openCookieSettings } from "@/lib/orca/cookies";
@@ -28,6 +29,7 @@ export default function LandingPage() {
   const appName = getLocalizedAppName(lang);
   const copy = landingCopy[lang] ?? landingCopy.en;
   const faqLabel = (faqCopy[lang] ?? faqCopy.en).navLabel;
+  const feedbackLabel = (feedbackCopy[lang] ?? feedbackCopy.en).buttonLabel;
   return (
     <div className="public-page">
       <SEO
@@ -133,6 +135,7 @@ export default function LandingPage() {
         <p>{t("footer.prototype")}</p>
         <div>
           <Link to="/faq">{faqLabel}</Link>
+          <button type="button" onClick={openFeedbackModal}>{feedbackLabel}</button>
           <Link to="/privacy">{t("footer.privacy")}</Link>
           <Link to="/terms">{t("footer.terms")}</Link>
           <button onClick={openCookieSettings}>{t("footer.cookies")}</button>

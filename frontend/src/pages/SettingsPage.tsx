@@ -5,6 +5,7 @@ import { AppShell } from "@/components/orca/AppShell";
 import { SEO } from "@/components/SEO";
 import { openCookieSettings } from "@/lib/orca/cookies";
 import { faqCopy } from "@/lib/orca/faq-copy";
+import { feedbackCopy, openFeedbackModal } from "@/lib/orca/feedback-copy";
 import { SUPPORT_EMAIL } from "@/lib/brand";
 import { useI18n } from "@/lib/orca/i18n";
 import { useSession } from "@/lib/orca/session";
@@ -64,6 +65,7 @@ type BeforeInstallPromptEvent = Event & {
 export default function SettingsPage() {
   const { lang, t } = useI18n();
   const faqLabel = (faqCopy[lang] ?? faqCopy.en).navLabel;
+  const feedbackLabel = (feedbackCopy[lang] ?? feedbackCopy.en).buttonLabel;
   const { user, location, signOut, setVesselClass } = useSession();
 
   const [sessions, setSessions] = useState<DeviceSessionInfo[]>([]);
@@ -461,6 +463,9 @@ export default function SettingsPage() {
         <Link to="/faq" className="hover:text-foreground">
           {faqLabel}
         </Link>
+        <button type="button" onClick={openFeedbackModal} className="cursor-pointer hover:text-foreground">
+          {feedbackLabel}
+        </button>
         <Link to="/privacy" className="hover:text-foreground">
           {t("footer.privacy")}
         </Link>
