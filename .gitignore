@@ -6,48 +6,66 @@ venv/
 env/
 ENV/
 
-# Python bytecode and cache
+# Python bytecode, test, and coverage artifacts
 __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
 
-# Node modules / JS dependencies
+# Node modules, build output, and coverage
 node_modules/
 dist/
 build/
 .next/
 out/
+coverage/
+*.tsbuildinfo
 
-# Environment and sensitive data
+# Environment and sensitive data (never commit secrets)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!backend/.env.example
+!frontend/.env.example
+*.pem
+*.key
 
-# OS / IDE metadata
+# OS, editor, and IDE metadata
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
+*.swp
+*.swo
+*.bak
+*~
 
 # Logs
 *.log
+npm-debug.log*
+yarn-error.log*
 
-# Databases
+# Local databases
 *.db
+*.db-shm
+*.db-wal
 *.sqlite3
 
-
-# Generated CI test evidence (retained as artifacts, not source)
+# Generated test, Playwright, and deployment artifacts
 frontend/test-results/
 backend/test-results/
+playwright-report/
 .vercel
 
-# Local verification state (sessions and isolated database)
+# Local verification, API client, and cleanup working files
 .local/
 .neon
-
-# Local cleanup working notes (never commit)
+.postman/
+postman/
 CLEANUP_PLAN.local.md
 CLEANUP_REPORT.local.md
 *.local.md
