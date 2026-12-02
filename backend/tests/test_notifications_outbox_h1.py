@@ -262,3 +262,123 @@ def test_preferences_mute_product_emails_only_never_security_or_transactional():
     )
     assert admin_res.status_code == 200
     assert "items" in admin_res.json()
+
+
+def test_concurrent_outbox_workers_never_send_duplicate_emails():
+    """Regression test: concurrent BackgroundTasks + continuous worker loop must never double-send."""
+    import threading
+    import time
+
+    sent_lock = threading.Lock()
+    sent_calls: list[dict] = []
+    barrier = threading.Barrier(4)
+
+    class _SlowTransport:
+        def send(
+            self,
+            to_address,
+            subject,
+            body,
+            html_body=None,
+            reply_to=None,
+            from_address=None,
+            idempotency_key=None,
+        ):
+            time.sleep(0.05)
+            with sent_lock:
+                sent_calls.append({"to": to_address, "subject": subject, "idem": idempotency_key})
+            return EmailDelivery("sent", provider="slow_stub")
+
+    db = SessionLocal()
+    try:
+        db.query(EmailOutbox).delete()
+        db.commit()
+        row = enqueue_email(
+            db,
+            category=EmailCategory.SECURITY,
+            to_address="single-delivery@example.com",
+            subject="New sign-in to your Matsya account",
+            text_body="Login receipt",
+        )
+        row_id = row.id
+    finally:
+        db.close()
+
+    transport = _SlowTransport()
+    results = []
+
+    def _worker():
+        worker_db = SessionLocal()
+        try:
+            barrier.wait(timeout=5)
+            res = process_outbox_batch(worker_db, transport=transport)
+            results.append(res.sent)
+        finally:
+            worker_db.close()
+
+    threads = [threading.Thread(target=_worker) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=10)
+
+    assert len(sent_calls) == 1, f"Expected exactly 1 delivery, got {len(sent_calls)}"
+    assert sum(results) == 1
+    assert sent_calls[0]["idem"] == f"matsya-outbox-{row_id}"
+
+
+def test_expired_processing_lease_is_reclaimed_and_delivered_once():
+    """If a worker crashes mid-send, an expired 'processing' row is reclaimed and delivered once."""
+    db = SessionLocal()
+    try:
+        db.query(EmailOutbox).delete()
+        db.commit()
+        now = datetime.now(timezone.utc)
+        row = enqueue_email(
+            db,
+            category=EmailCategory.TRANSACTIONAL,
+            to_address="lease-recovery@example.com",
+            subject="Welcome to Matsya",
+            text_body="Welcome",
+        )
+        row.status = "processing"
+        row.next_attempt_at = now - timedelta(seconds=10)
+        db.add(row)
+        db.commit()
+
+        stub = _StubTransport(["sent"])
+        res = process_outbox_batch(db, now=now, transport=stub)
+        assert res.sent == 1
+        assert len(stub.calls) == 1
+        db.refresh(row)
+        assert row.status == "sent"
+    finally:
+        db.close()
+
+
+def test_resend_transport_forwards_idempotency_key_header():
+    """ResendEmailTransport must attach Idempotency-Key when provided."""
+    from unittest.mock import patch
+    from app.services.email import ResendEmailTransport
+
+    captured: dict = {}
+
+    class _OkResp:
+        status_code = 200
+        text = '{"id":"re_ok"}'
+
+    def _fake_post(self, url, *, headers=None, json=None):
+        captured["headers"] = dict(headers or {})
+        return _OkResp()
+
+    transport = ResendEmailTransport(api_key="re_test_12345", from_address="Matsya <noreply@matsya.app>")
+    with patch("app.services.email.httpx.Client.post", new=_fake_post):
+        delivery = transport.send(
+            "fisher@example.com",
+            "Welcome to Matsya",
+            "Hello",
+            idempotency_key="matsya-outbox-abc-123",
+        )
+
+    assert delivery.status == "sent"
+    assert captured["headers"].get("Idempotency-Key") == "matsya-outbox-abc-123"

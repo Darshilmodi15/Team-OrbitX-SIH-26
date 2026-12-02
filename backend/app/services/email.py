@@ -35,6 +35,7 @@ class EmailTransport(Protocol):
         html_body: str | None = None,
         reply_to: str | None = None,
         from_address: str | None = None,
+        idempotency_key: str | None = None,
     ) -> EmailDelivery: ...
 
 
@@ -57,6 +58,7 @@ class UnconfiguredEmail:
         html_body: str | None = None,
         reply_to: str | None = None,
         from_address: str | None = None,
+        idempotency_key: str | None = None,
     ) -> EmailDelivery:
         return EmailDelivery("not_sent", reason="No email gateway configured", provider="none")
 
@@ -84,6 +86,7 @@ class ResendEmailTransport:
         html_body: str | None = None,
         reply_to: str | None = None,
         from_address: str | None = None,
+        idempotency_key: str | None = None,
     ) -> EmailDelivery:
         recipient = to_address.strip()
         if not recipient:
@@ -107,6 +110,8 @@ class ResendEmailTransport:
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
         }
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key.strip()[:256]
         try:
             with httpx.Client(timeout=self.timeout, verify=True) as client:
                 resp = client.post(RESEND_EMAILS_URL, headers=headers, json=payload)
@@ -153,6 +158,7 @@ class SMTPEmailTransport:
         html_body: str | None = None,
         reply_to: str | None = None,
         from_address: str | None = None,
+        idempotency_key: str | None = None,
     ) -> EmailDelivery:
         recipient = to_address.strip()
         if not recipient:

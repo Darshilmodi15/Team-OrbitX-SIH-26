@@ -52,6 +52,10 @@ DEFAULT_PRIORITY_BY_CATEGORY: dict[str, int] = {
 _worker_wake_lock = threading.Lock()
 _worker_wake_event: asyncio.Event | None = None
 _worker_loop: asyncio.AbstractEventLoop | None = None
+# In-process mutex preventing BackgroundTasks and the continuous worker loop from racing on the same batch
+_outbox_drain_lock = threading.Lock()
+# Lease timeout after which a crashed worker's "processing" row can be safely reclaimed
+PROCESSING_LEASE_SECONDS = 120
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -328,35 +332,30 @@ def _call_transport_send(
     html_body: str | None,
     reply_to: str | None,
     from_address: str | None,
+    idempotency_key: str | None = None,
 ) -> email_service.EmailDelivery:
-    """Invoke transport.send() compatibly with custom test stubs lacking from_address or return values."""
+    """Invoke transport.send() compatibly with custom test stubs lacking optional kwargs."""
     send_fn = transport.send
     try:
         sig = inspect.signature(send_fn)
         params = sig.parameters
-        accepts_from = "from_address" in params or any(
-            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
-        )
+        has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        accepts_from = "from_address" in params or has_var_kw
+        accepts_idem = "idempotency_key" in params or has_var_kw
     except (TypeError, ValueError):
         accepts_from = True
+        accepts_idem = False
 
+    kwargs: dict[str, Any] = {
+        "html_body": html_body,
+        "reply_to": reply_to,
+    }
     if accepts_from:
-        delivery = send_fn(
-            to_address,
-            subject,
-            body,
-            html_body=html_body,
-            reply_to=reply_to,
-            from_address=from_address,
-        )
-    else:
-        delivery = send_fn(
-            to_address,
-            subject,
-            body,
-            html_body=html_body,
-            reply_to=reply_to,
-        )
+        kwargs["from_address"] = from_address
+    if accepts_idem and idempotency_key:
+        kwargs["idempotency_key"] = idempotency_key
+
+    delivery = send_fn(to_address, subject, body, **kwargs)
 
     if delivery is None:
         return email_service.EmailDelivery("sent", provider="custom")
@@ -368,6 +367,24 @@ def _backoff_seconds(attempt_number: int) -> int:
     return min(3600, 30 * (2 ** max(0, attempt_number - 1)))
 
 
+def _reclaim_expired_processing_rows(db: Session, now_utc: datetime) -> int:
+    """Recover outbox rows stuck in 'processing' if a worker crashed mid-delivery."""
+    stale_rows = (
+        db.query(EmailOutbox)
+        .filter(EmailOutbox.status == "processing")
+        .all()
+    )
+    reclaimed = 0
+    for stale in stale_rows:
+        if stale.next_attempt_at is not None and _as_utc(stale.next_attempt_at) <= now_utc:
+            stale.status = "pending"
+            db.add(stale)
+            reclaimed += 1
+    if reclaimed:
+        db.commit()
+    return reclaimed
+
+
 def process_outbox_batch(
     db: Session,
     *,
@@ -375,10 +392,12 @@ def process_outbox_batch(
     now: datetime | None = None,
     transport: email_service.EmailTransport | None = None,
 ) -> OutboxDrainResult:
-    """Drain due outbox items with sandbox support, retries, and exponential backoff."""
+    """Drain due outbox items with atomic row claims, sandbox support, retries, and exponential backoff."""
     now_utc = _as_utc(now or datetime.now(timezone.utc))
     sandbox = is_sandbox_mode()
     sandbox_redirect = get_sandbox_redirect_address()
+
+    _reclaim_expired_processing_rows(db, now_utc)
 
     pending_rows = (
         db.query(EmailOutbox)
@@ -396,6 +415,24 @@ def process_outbox_batch(
     effective_transport = transport if transport is not None else email_service.get_email_transport()
 
     for row in due_rows:
+        # Atomically claim this row (status: pending -> processing) so concurrent workers,
+        # BackgroundTasks, or multi-instance deploys can never deliver the same email twice.
+        claimed = (
+            db.query(EmailOutbox)
+            .filter(EmailOutbox.id == row.id, EmailOutbox.status == "pending")
+            .update(
+                {
+                    EmailOutbox.status: "processing",
+                    EmailOutbox.next_attempt_at: now_utc + timedelta(seconds=PROCESSING_LEASE_SECONDS),
+                },
+                synchronize_session=False,
+            )
+        )
+        db.commit()
+        if claimed != 1:
+            continue
+        db.refresh(row)
+
         result.processed += 1
 
         # Re-check mute preference right before delivery in case user muted product emails while queued
@@ -441,6 +478,7 @@ def process_outbox_batch(
                 html_body=row.html_body,
                 reply_to=row.reply_to,
                 from_address=row.from_address,
+                idempotency_key=f"matsya-outbox-{row.id}",
             )
         except Exception as exc:
             delivery = email_service.EmailDelivery(
@@ -483,15 +521,16 @@ def process_outbox_batch(
 
 
 def drain_outbox_once_safe(limit: int = 25) -> OutboxDrainResult:
-    """Safe wrapper for FastAPI BackgroundTasks and thread executors."""
-    db = SessionLocal()
-    try:
-        return process_outbox_batch(db, limit=limit)
-    except Exception as exc:
-        logger.warning("outbox_drain_error error_class=%s", type(exc).__name__)
-        return OutboxDrainResult()
-    finally:
-        db.close()
+    """Safe serialized wrapper for FastAPI BackgroundTasks and thread executors."""
+    with _outbox_drain_lock:
+        db = SessionLocal()
+        try:
+            return process_outbox_batch(db, limit=limit)
+        except Exception as exc:
+            logger.warning("outbox_drain_error error_class=%s", type(exc).__name__)
+            return OutboxDrainResult()
+        finally:
+            db.close()
 
 
 async def continuous_outbox_worker_loop(ready_event: threading.Event | None = None) -> None:
