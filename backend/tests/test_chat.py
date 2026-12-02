@@ -48,6 +48,10 @@ class TestChatAndBhashiniEndpoints(unittest.TestCase):
 
     def test_chat_gujarati_query(self):
         """Test POST /api/chat with Gujarati query and auto-detection."""
+        self.assertEqual(
+            self.client.post("/api/location/update", json={"lat": 20.9077, "lon": 70.3678}).status_code,
+            200,
+        )
         payload = {
             "message": "કાલે વેરાવળ પાસે દરિયામાં જવું સલામત છે?",
             "location": {"lat": 20.9077, "lon": 70.3678},

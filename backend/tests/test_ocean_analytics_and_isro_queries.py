@@ -157,6 +157,7 @@ def test_planner_multi_agent_tasks():
 
 def test_scenario_1_marine_weather_advisory(client):
     """Scenario 1: Marine Weather & Sea-State Advisory (INCOIS OSF, wave, wind, tide)."""
+    assert client.post("/api/location/update", json={"lat": 20.90, "lon": 70.36}).status_code == 200
     resp = client.post("/api/chat", json={
         "message": "What is the wave height, wind speed, and sea condition near Veraval port today?",
         "language": "en",
@@ -195,6 +196,7 @@ def test_scenario_3_safety_risk_assessment(client):
 
 def test_scenario_4_maritime_boundary_geofence(client):
     """Scenario 4: Maritime Border (IMBL) & Geofence Proximity Alerts."""
+    assert client.post("/api/location/update", json={"lat": 9.28, "lon": 79.31}).status_code == 200
     resp = client.post("/api/chat", json={
         "message": "Am I close to the International Maritime Boundary Line (IMBL) near Rameshwaram and Palk Strait?",
         "language": "en",
