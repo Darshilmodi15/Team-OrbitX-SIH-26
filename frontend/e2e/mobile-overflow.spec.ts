@@ -177,6 +177,20 @@ async function setupAuthenticatedMocks(page: Page, options: { tourCompleted?: bo
   await page.route("**/api/auth/sessions", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) }),
   );
+  await page.route("**/api/notifications/preferences", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        product_emails_enabled: true,
+        browser_chat_notifications_enabled: true,
+        security_emails_enabled: true,
+        transactional_emails_enabled: true,
+        security_locked: true,
+        transactional_locked: true,
+      }),
+    }),
+  );
   await page.route("**/api/notifications/push/config", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ configured: false, vapid_public_key: null }) }),
   );
