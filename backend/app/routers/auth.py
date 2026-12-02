@@ -231,43 +231,45 @@ def login_user(request: LoginRequest, req: Request, background_tasks: Background
         )
         from app.db.models import DeviceSession
         from app.db.session import get_db_context
+        from app.services.health_monitor import is_synthetic_monitor_email
         from app.services.notifications.admin_alerts import (
             enqueue_admin_portal_login,
             enqueue_admin_user_login,
         )
 
-        approx_loc = extract_approx_location(req.headers)
-        tok_payload = decode_token(token) or {}
-        sess_id = tok_payload.get("jti")
-        with get_db_context() as db:
-            sess_count = db.query(DeviceSession).filter(DeviceSession.user_id == profile.id).count()
-            if profile.role in (UserRole.GOVERNMENT, UserRole.SUPER_ADMIN):
-                enqueue_admin_portal_login(
-                    db,
-                    user_id=profile.id,
-                    name=profile.name,
-                    email=profile.email,
-                    role=profile.role.value,
-                    user_agent=req.headers.get("user-agent", "")[:512],
-                    approx_location=approx_loc,
-                    ip_address=client_ip,
-                    session_id=sess_id,
-                    background_tasks=background_tasks,
-                    commit=False,
-                )
-            else:
-                enqueue_admin_user_login(
-                    db,
-                    user_id=profile.id,
-                    name=profile.name,
-                    email=profile.email,
-                    user_agent=req.headers.get("user-agent", "")[:512],
-                    approx_location=approx_loc,
-                    is_first_login=(sess_count <= 1),
-                    session_id=sess_id,
-                    background_tasks=background_tasks,
-                    commit=False,
-                )
+        if not is_synthetic_monitor_email(profile.email):
+            approx_loc = extract_approx_location(req.headers)
+            tok_payload = decode_token(token) or {}
+            sess_id = tok_payload.get("jti")
+            with get_db_context() as db:
+                sess_count = db.query(DeviceSession).filter(DeviceSession.user_id == profile.id).count()
+                if profile.role in (UserRole.GOVERNMENT, UserRole.SUPER_ADMIN):
+                    enqueue_admin_portal_login(
+                        db,
+                        user_id=profile.id,
+                        name=profile.name,
+                        email=profile.email,
+                        role=profile.role.value,
+                        user_agent=req.headers.get("user-agent", "")[:512],
+                        approx_location=approx_loc,
+                        ip_address=client_ip,
+                        session_id=sess_id,
+                        background_tasks=background_tasks,
+                        commit=False,
+                    )
+                else:
+                    enqueue_admin_user_login(
+                        db,
+                        user_id=profile.id,
+                        name=profile.name,
+                        email=profile.email,
+                        user_agent=req.headers.get("user-agent", "")[:512],
+                        approx_location=approx_loc,
+                        is_first_login=(sess_count <= 1),
+                        session_id=sess_id,
+                        background_tasks=background_tasks,
+                        commit=False,
+                    )
         return AuthResponse(access_token=token, user=profile)
     except EmailVerificationRequiredError as err:
         return JSONResponse(

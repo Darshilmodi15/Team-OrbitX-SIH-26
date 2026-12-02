@@ -40,6 +40,8 @@ def reset_services_and_db():
     rate_limiter.clear()
     from app.services.provider_health import _recent
     _recent.clear()
+    from app.services.health_monitor import reset_health_monitor_state
+    reset_health_monitor_state()
     
     yield
     

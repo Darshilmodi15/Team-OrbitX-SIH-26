@@ -857,6 +857,10 @@ def enqueue_new_signin_alert(
     background_tasks: BackgroundTasks | None = None,
     commit: bool = True,
 ):
+    from app.services.health_monitor import is_synthetic_monitor_email
+
+    if is_synthetic_monitor_email(to_address):
+        return None
     code = _norm_lang(language)
     s = _strings(code)
     time_ist = format_ist_time(signed_in_at)

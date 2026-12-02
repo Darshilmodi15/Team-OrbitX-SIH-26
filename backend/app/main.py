@@ -13,7 +13,7 @@ if _env_file.exists():
     load_dotenv(dotenv_path=_env_file)
 else:
     load_dotenv()
-from fastapi import BackgroundTasks, FastAPI, Query, Depends, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, Header, Query, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -109,6 +109,7 @@ async def lifespan(app: FastAPI):
     from app.services.ingestion.incois_ingestion_service import continuous_incois_ingestion_loop
     from app.services.founder_email import continuous_founder_email_loop
     from app.services.notifications.outbox import continuous_outbox_worker_loop
+    from app.services.health_monitor import continuous_synthetic_login_loop
     logger = logging.getLogger("orca_lifespan")
     db_ready_event = threading.Event()
 
@@ -150,14 +151,18 @@ async def lifespan(app: FastAPI):
     outbox_worker_task = asyncio.create_task(
         continuous_outbox_worker_loop(ready_event=db_ready_event)
     )
+    synthetic_monitor_task = asyncio.create_task(
+        continuous_synthetic_login_loop(ready_event=db_ready_event)
+    )
     
     yield
 
     # Clean shutdown of background tasks
+    synthetic_monitor_task.cancel()
     outbox_worker_task.cancel()
     founder_email_task.cancel()
     ingestion_task.cancel()
-    for task in (outbox_worker_task, founder_email_task, ingestion_task):
+    for task in (synthetic_monitor_task, outbox_worker_task, founder_email_task, ingestion_task):
         try:
             await task
         except asyncio.CancelledError:
@@ -267,8 +272,44 @@ app.include_router(intelligence_router)
 
 
 @app.get("/health")
-def health_check():
-    return {"status": "healthy"}
+def health_check(
+    strict: bool = Query(False, description="Require email provider to be configured and healthy"),
+    live_email: Optional[bool] = Query(None, description="Force or skip live email provider probe"),
+):
+    """Deep health check for API, database (Neon/SQLite), and email provider (I1)."""
+    from app.services.health_monitor import build_health_report
+
+    code, payload = build_health_report(strict_email=strict, live_email=live_email)
+    return JSONResponse(status_code=code, content=payload)
+
+
+@app.post("/api/health/synthetic-check")
+def trigger_synthetic_login_check(
+    x_monitor_secret: Optional[str] = Header(None, alias="X-Monitor-Secret"),
+    authorization: Optional[str] = Header(None),
+):
+    """Runs the synthetic test-account login check on demand (protected by X-Monitor-Secret or SUPER_ADMIN)."""
+    import hmac
+    from app.models.user_models import UserRole
+    from app.routers.auth import get_optional_current_user
+    from app.services.health_monitor import run_synthetic_login_check_inprocess
+
+    configured_secret = os.getenv("SYNTHETIC_MONITOR_SECRET", "").strip()
+    secret_ok = bool(
+        configured_secret
+        and x_monitor_secret
+        and hmac.compare_digest(configured_secret, x_monitor_secret.strip())
+    )
+    if not secret_ok:
+        user = get_optional_current_user(authorization)
+        if not user:
+            raise HTTPException(status_code=401, detail="Monitor authentication required")
+        if user.role != UserRole.SUPER_ADMIN:
+            raise HTTPException(status_code=403, detail="Super Admin access required")
+
+    result = run_synthetic_login_check_inprocess()
+    status_code = 200 if result.get("ok") else 503
+    return JSONResponse(status_code=status_code, content=result)
 
 
 @app.get("/api/health/providers")
