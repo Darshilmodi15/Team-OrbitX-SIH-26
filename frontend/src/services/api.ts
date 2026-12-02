@@ -177,6 +177,7 @@ export interface ChatMessagePayload {
   requested_time?: string;
   message: string;
   location?: { lat: number; lon: number };
+  location_name?: string;
   date?: string;
   language?: string;
   session_id?: string;
@@ -193,6 +194,7 @@ export async function sendChatMessage(payload: ChatMessagePayload) {
     const requestBody = {
       message: payload.message,
       location: payload.location,
+      ...(payload.location_name ? { location_name: payload.location_name } : {}),
       snapshot_id: payload.snapshot_id,
       requested_time: payload.requested_time,
       date: payload.date || istTodayIso(),

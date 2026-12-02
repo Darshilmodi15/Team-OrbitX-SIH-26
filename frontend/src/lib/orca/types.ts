@@ -83,6 +83,15 @@ export type EmergencyService = {
   source: string;
 };
 
+export type SwitchLocationSuggestion = {
+  selected_place: string;
+  requested_place: string;
+  lat: number | null;
+  lon: number | null;
+  is_coastal: boolean;
+  region?: string | null;
+};
+
 export type ChatEvidence = {
   operational_trace?: Array<{stage:string;provider:string;status:string;latency_ms:number|null;timestamp:string;detail:string|null}>;
   snapshot_id?: string;
@@ -106,6 +115,7 @@ export type ChatEvidence = {
   language_name?: string;
   plan?: any;
   location?: any;
+  switch_location?: SwitchLocationSuggestion | null;
 };
 
 export type ChatMessage = {

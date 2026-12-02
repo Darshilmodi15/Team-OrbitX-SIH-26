@@ -441,6 +441,11 @@ class ChatRequest(BaseModel):
         default=None,
         description="Vessel GPS location",
     )
+    location_name: Optional[str] = Field(
+        default=None,
+        max_length=255,
+        description="Human-readable label for the user's currently selected coastal place",
+    )
     date: Optional[str] = Field(
         default_factory=_today_ist_iso,
         description="Forecast date ('YYYY-MM-DD')",
@@ -489,6 +494,7 @@ class ChatResponse(BaseModel):
     recommendations: Optional[List[Dict[str, Any]]] = None
     connectivity_mode: Optional[str] = "LIVE"
     location: Optional[Dict[str, Any]] = None
+    switch_location: Optional[Dict[str, Any]] = None
     session_id: Optional[str] = None
     request_id: Optional[str] = None
     intent: str = "general"
@@ -1395,6 +1401,7 @@ def handle_chat(request: ChatRequest, user: UserProfile = Depends(get_current_us
         recommendations=result.get("recommendations"),
         connectivity_mode=result.get("connectivity_mode", "LIVE"),
         location=result.get("location"),
+        switch_location=result.get("switch_location"),
         session_id=request.session_id,
         request_id=request.request_id,
         intent=result.get("intent", "general"),
@@ -1430,6 +1437,7 @@ def handle_chat(request: ChatRequest, user: UserProfile = Depends(get_current_us
         "weather": response.weather,
         "nearest_pfz": response.nearest_pfz,
         "boundary": response.boundary,
+        "switch_location": response.switch_location,
     })
     conversation = chat_storage_service._owned(db, user.id, session_id)
     if conversation and str(conversation.title) == "New conversation":

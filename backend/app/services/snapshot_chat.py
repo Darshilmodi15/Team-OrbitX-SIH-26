@@ -9,6 +9,7 @@ from app.services.dialogue_synthesizer import DialogueSynthesizer
 from app.services.planner import ExecutionPlan, ExecutionTask
 from app.services.temporal import IST, resolve_query_time
 from app.services.marine_snapshot_service import marine_snapshot_service, request_time, stamp
+from app.services.place_mismatch import detect_other_place, format_place_mismatch_message
 from app.agents.intent_agent import _fallback_intent
 
 
@@ -64,6 +65,78 @@ def process_snapshot_chat(request, user, db, provider, history):
     previous = chat_snapshot_from_history(db, user.id, request.session_id)
     marine = not general and not definition and not about_matsya and (intent != "general" or previous is not None or request.snapshot_id is not None)
     event("Intent routing", "Matsya intent rules", detail=intent)
+
+    # Part E3: If the user asks about a different place than their selected coastal location,
+    # answer honestly and offer a structured one-tap location switch rather than mixing places.
+    if not general and not definition and not about_matsya:
+        from app.db.models import UserLocation
+
+        saved_row = (
+            db.query(UserLocation)
+            .filter(UserLocation.user_id == user.id, UserLocation.is_coastal.is_(True))
+            .order_by(UserLocation.created_at.desc(), UserLocation.id.desc())
+            .first()
+        )
+        if saved_row is not None:
+            mismatch = detect_other_place(
+                english_query=english,
+                raw_message=request.message,
+                selected_lat=saved_row.latitude,
+                selected_lon=saved_row.longitude,
+                selected_label=getattr(request, "location_name", None),
+                selected_region=saved_row.coastal_region,
+            )
+            if mismatch is not None:
+                event(
+                    "Location scope check",
+                    "Matsya location guard",
+                    status="complete",
+                    detail=f"Selected: {mismatch['selected_place']}; asked: {mismatch['requested_place']}",
+                )
+                answer_text = format_place_mismatch_message(
+                    str(mismatch["selected_place"]),
+                    str(mismatch["requested_place"]),
+                    decision.response_language,
+                )
+                return {
+                    "language": decision.response_language,
+                    "language_name": SUPPORTED_LANGUAGES.get(
+                        decision.response_language, decision.response_language
+                    ),
+                    "original_message": request.message,
+                    "english_query": english,
+                    "answer": answer_text,
+                    "ai_model": None,
+                    "ai_fallback_used": False,
+                    "reasoning": [
+                        f"Selected location is {mismatch['selected_place']}; live data is scoped to the selected place only."
+                    ],
+                    "sources_used": [],
+                    "plan": ExecutionPlan(intent="location_mismatch", tasks=[]),
+                    "risk_level": None,
+                    "weather": None,
+                    "nearest_pfz": None,
+                    "connectivity_mode": "LIVE",
+                    "location": {
+                        "lat": saved_row.latitude,
+                        "lon": saved_row.longitude,
+                        "name": mismatch["selected_place"],
+                    },
+                    "switch_location": mismatch,
+                    "snapshot_id": None,
+                    "marine_snapshot": None,
+                    "intent": "location_mismatch",
+                    "data_timestamp": datetime.now(timezone.utc).isoformat(),
+                    "original_transcript": decision.original_transcript,
+                    "detected_languages": decision.detected_languages,
+                    "dominant_language": decision.dominant_language,
+                    "response_language": decision.response_language,
+                    "english_normalized_query": english,
+                    "language_confidence": decision.language_confidence,
+                    "transcription_provider": decision.transcription_provider,
+                    "operational_trace": trace,
+                }
+
     snap = None
     effective_date = request.date or datetime.now(IST).date().isoformat()
     evidence = EvidenceBundle(date=effective_date, connectivity_mode="UNAVAILABLE")

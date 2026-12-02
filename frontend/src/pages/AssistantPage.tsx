@@ -49,6 +49,7 @@ import { chatCopy } from "@/lib/orca/ui-copy";
 import { useSession } from "@/lib/orca/session";
 import {
   sendChatMessage,
+  saveSelectedLocation,
   synthesizeVoiceAudio,
   fetchConversations,
   fetchConversation,
@@ -56,7 +57,7 @@ import {
   deleteConversation,
 } from "@/services/api";
 import { MarkdownRenderer } from "@/components/orca/MarkdownRenderer";
-import type { ChatMessage, ChatEvidence } from "@/lib/orca/types";
+import type { ChatMessage, ChatEvidence, SwitchLocationSuggestion } from "@/lib/orca/types";
 import { cn } from "@/lib/utils";
 
 interface ChatThread {
@@ -277,8 +278,11 @@ export default function AssistantPage() {
   const [search, setSearch] = useState("");
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   const { conversationId } = useParams();
-  const { user, location } = useSession();
+  const { user, location, setLocation } = useSession();
   const marine = useMarineSnapshot();
+  const [switchingMsgId, setSwitchingMsgId] = useState<string | null>(null);
+  const [switchedPlaces, setSwitchedPlaces] = useState<Record<string, string>>({});
+  const [switchError, setSwitchError] = useState<string | null>(null);
   const mapContextKey = `${mapSnapshotId}:${location?.coords.lat}:${location?.coords.lon}`;
   const mapContextPending =
     !!mapSnapshotId && resolvedMapSnapshot !== mapContextKey;
@@ -719,7 +723,10 @@ export default function AssistantPage() {
       const res = await sendChatMessage({
         message: question,
         ...(location
-          ? { location: { lat: location.coords.lat, lon: location.coords.lon } }
+          ? {
+              location: { lat: location.coords.lat, lon: location.coords.lon },
+              ...(location.label ? { location_name: location.label } : {}),
+            }
           : {}),
         date: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
         language: retryRequest.current?.language || lang || "auto",
@@ -767,6 +774,7 @@ export default function AssistantPage() {
           language_name: res.language_name || "English",
           plan: res.plan || null,
           location: res.location || null,
+          switch_location: res.switch_location || null,
         },
       };
 
@@ -801,6 +809,44 @@ export default function AssistantPage() {
     } finally {
       setIsThinking(false);
       requestInFlightRef.current = false;
+    }
+  }
+
+  async function handleSwitchPlace(
+    suggestion: SwitchLocationSuggestion,
+    msgId: string,
+  ) {
+    if (
+      !suggestion.is_coastal ||
+      suggestion.lat == null ||
+      suggestion.lon == null ||
+      switchingMsgId
+    ) {
+      return;
+    }
+    setSwitchingMsgId(msgId);
+    setSwitchError(null);
+    try {
+      const saved = await saveSelectedLocation(suggestion.lat, suggestion.lon);
+      setLocation({
+        coords: { lat: suggestion.lat, lon: suggestion.lon },
+        label: suggestion.requested_place,
+        admin: suggestion.region ?? saved?.coastal_region ?? undefined,
+        distanceToCoastKm: saved?.distance_to_coast_km ?? 0,
+        area: "coastal",
+        source: "search",
+      });
+      setSwitchedPlaces((prev) => ({
+        ...prev,
+        [msgId]: suggestion.requested_place,
+      }));
+      void marine.refetch?.();
+    } catch {
+      setSwitchError(
+        `Could not switch to ${suggestion.requested_place}. You can switch manually on the map.`,
+      );
+    } finally {
+      setSwitchingMsgId(null);
     }
   }
 
@@ -1055,6 +1101,73 @@ export default function AssistantPage() {
                       <div className="assistant-content">
                         <MarkdownRenderer content={m.text} />
                       </div>
+                      {m.evidence?.switch_location && (
+                        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-teal-500/35 bg-teal-500/10 p-3 text-xs">
+                          {m.evidence.switch_location.is_coastal &&
+                          m.evidence.switch_location.lat != null &&
+                          m.evidence.switch_location.lon != null ? (
+                            switchedPlaces[m.id] ? (
+                              <>
+                                <span
+                                  role="status"
+                                  className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300"
+                                >
+                                  <Check className="size-3.5" aria-hidden />
+                                  Switched to {switchedPlaces[m.id]}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={isThinking || voiceBusy}
+                                  onClick={() => {
+                                    const index = currentThread.messages.indexOf(m);
+                                    const question = currentThread.messages
+                                      .slice(0, index)
+                                      .reverse()
+                                      .find((row) => row.role === "user");
+                                    if (question) void ask(question.text);
+                                  }}
+                                  className="min-h-9 cursor-pointer rounded-md bg-teal-600 px-3 font-semibold text-white transition hover:bg-teal-700 disabled:opacity-50"
+                                >
+                                  Ask again for {switchedPlaces[m.id]}
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={switchingMsgId !== null}
+                                onClick={() =>
+                                  void handleSwitchPlace(
+                                    m.evidence!.switch_location!,
+                                    m.id,
+                                  )
+                                }
+                                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md bg-teal-600 px-3 font-semibold text-white transition hover:bg-teal-700 disabled:opacity-50"
+                              >
+                                {switchingMsgId === m.id ? (
+                                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                                ) : (
+                                  <MapPin className="size-3.5" aria-hidden />
+                                )}
+                                <span>
+                                  Switch to {m.evidence.switch_location.requested_place}
+                                </span>
+                              </button>
+                            )
+                          ) : null}
+                          <Link
+                            to="/location"
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border bg-card px-3 font-semibold text-foreground transition hover:bg-muted"
+                          >
+                            <MapIcon className="size-3.5 text-teal-500" aria-hidden />
+                            <span>Switch place on map</span>
+                          </Link>
+                          {switchError && (
+                            <p role="alert" className="w-full text-destructive">
+                              {switchError}
+                            </p>
+                          )}
+                        </div>
+                      )}
                       <OperationalTrace trace={m.evidence?.operational_trace} />
                       {m.evidence?.marine_snapshot ? (
                         <ChatSnapshot snapshot={m.evidence.marine_snapshot} />
