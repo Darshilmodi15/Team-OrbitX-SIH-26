@@ -264,13 +264,26 @@ def test_preferences_mute_product_emails_only_never_security_or_transactional():
     assert "items" in admin_res.json()
 
 
-def test_concurrent_outbox_workers_never_send_duplicate_emails():
+def test_concurrent_outbox_workers_never_send_duplicate_emails(tmp_path):
     """Regression test: concurrent BackgroundTasks + continuous worker loop must never double-send."""
     import threading
     import time
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.db.base import Base
+
+    # Use a real file-backed DB so each thread gets an independent DB connection (unlike StaticPool :memory:)
+    db_file = tmp_path / "outbox_concurrency.db"
+    race_engine = create_engine(
+        f"sqlite:///{db_file}",
+        connect_args={"check_same_thread": False, "timeout": 30},
+    )
+    Base.metadata.create_all(bind=race_engine)
+    RaceSession = sessionmaker(autocommit=False, autoflush=False, bind=race_engine, expire_on_commit=False)
 
     sent_lock = threading.Lock()
     sent_calls: list[dict] = []
+    errors: list[Exception] = []
     barrier = threading.Barrier(4)
 
     class _SlowTransport:
@@ -289,10 +302,7 @@ def test_concurrent_outbox_workers_never_send_duplicate_emails():
                 sent_calls.append({"to": to_address, "subject": subject, "idem": idempotency_key})
             return EmailDelivery("sent", provider="slow_stub")
 
-    db = SessionLocal()
-    try:
-        db.query(EmailOutbox).delete()
-        db.commit()
+    with RaceSession() as db:
         row = enqueue_email(
             db,
             category=EmailCategory.SECURITY,
@@ -301,18 +311,18 @@ def test_concurrent_outbox_workers_never_send_duplicate_emails():
             text_body="Login receipt",
         )
         row_id = row.id
-    finally:
-        db.close()
 
     transport = _SlowTransport()
     results = []
 
     def _worker():
-        worker_db = SessionLocal()
+        worker_db = RaceSession()
         try:
             barrier.wait(timeout=5)
             res = process_outbox_batch(worker_db, transport=transport)
             results.append(res.sent)
+        except Exception as exc:
+            errors.append(exc)
         finally:
             worker_db.close()
 
@@ -321,7 +331,9 @@ def test_concurrent_outbox_workers_never_send_duplicate_emails():
         t.start()
     for t in threads:
         t.join(timeout=10)
+    race_engine.dispose()
 
+    assert not errors, f"Worker errors: {errors}"
     assert len(sent_calls) == 1, f"Expected exactly 1 delivery, got {len(sent_calls)}"
     assert sum(results) == 1
     assert sent_calls[0]["idem"] == f"matsya-outbox-{row_id}"
