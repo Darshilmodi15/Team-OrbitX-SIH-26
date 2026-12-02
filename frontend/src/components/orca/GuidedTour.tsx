@@ -53,6 +53,13 @@ function findVisibleTarget(stepId: TourStepId): HTMLElement | null {
   return null;
 }
 
+function hasOpenAccessibleModal(): boolean {
+  if (typeof document === "undefined") return false;
+  return Boolean(
+    document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]'),
+  );
+}
+
 const AUTO_START_ROUTES = new Set(["/dashboard", "/admin", "/officer"]);
 
 export function GuidedTour() {
@@ -64,6 +71,7 @@ export function GuidedTour() {
   const startTour = useCallback(() => {
     if (typeof document === "undefined") return;
     if (driverRef.current?.isActive()) return;
+    if (hasOpenAccessibleModal()) return;
 
     const copy = getTourCopy(lang);
     const closeLabel = (feedbackCopy[lang] ?? feedbackCopy.en).close;
