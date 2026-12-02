@@ -321,7 +321,7 @@ def _send_monitor_alert_email(subject: str, body: str) -> str:
     )
     # Try durable outbox first if DB is healthy, otherwise fall back directly to Resend/SMTP transport
     try:
-        from app.services.notifications.outbox import EmailCategory, enqueue_email, process_outbox_batch
+        from app.services.notifications.outbox import EmailCategory, drain_outbox_once_safe, enqueue_email
 
         db = SessionLocal()
         try:
@@ -336,10 +336,10 @@ def _send_monitor_alert_email(subject: str, body: str) -> str:
                 bypass_rate_limit=True,
                 commit=True,
             )
-            process_outbox_batch(db, limit=5)
-            return "sent_via_outbox"
         finally:
             db.close()
+        drain_outbox_once_safe(limit=5)
+        return "sent_via_outbox"
     except Exception:
         pass
 
