@@ -5,6 +5,7 @@ import "driver.js/dist/driver.css";
 import "./guided-tour.css";
 
 import { useI18n } from "@/lib/orca/i18n";
+import { feedbackCopy } from "@/lib/orca/feedback-copy";
 import { useSession } from "@/lib/orca/session";
 import {
   consumeTourReplayFlag,
@@ -65,6 +66,7 @@ export function GuidedTour() {
     if (driverRef.current?.isActive()) return;
 
     const copy = getTourCopy(lang);
+    const closeLabel = (feedbackCopy[lang] ?? feedbackCopy.en).close;
     const steps: DriveStep[] = [];
     for (const stepId of STEP_ORDER) {
       const target = findVisibleTarget(stepId);
@@ -95,7 +97,7 @@ export function GuidedTour() {
       nextBtnText: copy.next,
       prevBtnText: copy.previous,
       doneBtnText: copy.done,
-      closeBtnLabel: copy.skip,
+      closeBtnLabel: closeLabel,
       steps,
       onPopoverRender: (popover, opts) => {
         const existingSkip = popover.footerButtons.querySelector("[data-tour-skip]");
