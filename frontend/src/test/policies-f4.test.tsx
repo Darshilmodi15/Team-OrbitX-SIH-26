@@ -46,6 +46,13 @@ describe("F4: Updated Terms, Privacy Policy, DPDP Act 2023 disclosures, and disc
     expect(text).toContain("2023");
     expect(text).toMatch(/Grievance/i);
     expect(text).toContain(SUPPORT_EMAIL);
+    // H8: Security/service emails, IP/device login alert details, and mute rules
+    expect(text).toMatch(/security and service emails/i);
+    expect(text).toMatch(/IP address/i);
+    expect(text).toMatch(/device/i);
+    expect(text).toMatch(/login alerts/i);
+    expect(text).toMatch(/mute optional product emails/i);
+    expect(text).toMatch(/cannot mute security emails or SOS/i);
   });
 
   it("covers all required Terms of Service and disclaimer items in English", () => {
@@ -67,7 +74,7 @@ describe("F4: Updated Terms, Privacy Policy, DPDP Act 2023 disclosures, and disc
       const entry = policyCopy[code];
       expect(entry.draftNotice.length).toBeGreaterThan(20);
       expect(entry.lastUpdated.length).toBeGreaterThan(5);
-      expect(entry.privacy).toHaveLength(6);
+      expect(entry.privacy).toHaveLength(7);
       expect(entry.terms).toHaveLength(5);
       const privacyJoined = entry.privacy.join(" ");
       expect(privacyJoined).toContain("Vercel");
@@ -76,6 +83,9 @@ describe("F4: Updated Terms, Privacy Policy, DPDP Act 2023 disclosures, and disc
       expect(privacyJoined).toContain("Resend");
       expect(privacyJoined).toContain("Google Gemini");
       expect(privacyJoined).toMatch(/DPDP/i);
+      expect(privacyJoined).toContain("IP");
+      expect(privacyJoined).toMatch(/product/i);
+      expect(privacyJoined).toContain("SOS");
       expect(privacyJoined).toContain(SUPPORT_EMAIL);
       if (code !== "en") {
         expect(entry.draftNotice).not.toBe(policyCopy.en.draftNotice);
