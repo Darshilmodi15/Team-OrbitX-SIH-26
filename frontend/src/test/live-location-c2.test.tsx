@@ -24,6 +24,7 @@ const updateLiveLocation = vi.fn();
 const stopLiveLocation = vi.fn();
 
 vi.mock("@/services/api", () => ({
+  apiFetch: vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }),
   broadcastSOS: vi.fn().mockResolvedValue({ sos_id: "SOS-LIVE", status: "RECEIVED" }),
   updateSOSDetails: vi.fn(),
   startLiveLocation: (...args: any[]) => startLiveLocation(...args),

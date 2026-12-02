@@ -19,6 +19,7 @@ interface Props {
   currentLang?: string;
   locationName?: string;
   locationSource?: "selected" | "gps" | "manual" | "unspecified";
+  isSimulating?: boolean;
 }
 
 export default function EmergencySOSModal({
@@ -27,6 +28,7 @@ export default function EmergencySOSModal({
   userLocation,
   locationName,
   locationSource = "unspecified",
+  isSimulating = false,
 }: Props) {
   const { t, lang } = useI18n();
   const copy = incidentCopy(lang);
@@ -73,7 +75,7 @@ export default function EmergencySOSModal({
   }, [isOpen, onClose]);
 
   async function send() {
-    if (pending.current) return;
+    if (pending.current || isSimulating) return;
     pending.current = true;
     setBusy(true);
     setFailed(false);
@@ -195,6 +197,15 @@ export default function EmergencySOSModal({
           {copy.incident}: {locationName ? `${locationName} · ` : ""}
           {userLocation.lat.toFixed(4)}, {userLocation.lon.toFixed(4)} · {sourceCopy}
         </p>
+        {isSimulating && (
+          <div
+            role="alert"
+            className="my-3 rounded-md border border-amber-500/50 bg-amber-500/15 p-3 text-xs font-semibold text-amber-950 dark:text-amber-100"
+          >
+            Simulation, not live — SOS recording is disabled while Simulation mode is active. Stop
+            simulation to record an SOS, or call 112 / 1554 directly in a real emergency.
+          </div>
+        )}
         {failed && (
           <p role="alert" className="my-3 text-destructive">
             {error || copy.failed}
@@ -215,11 +226,11 @@ export default function EmergencySOSModal({
         </label>
         {!record ? (
           <button
-            className="min-h-12 w-full rounded-md bg-destructive px-4 text-white disabled:opacity-50"
+            className="min-h-12 w-full rounded-md bg-destructive px-4 text-white disabled:cursor-not-allowed disabled:opacity-50"
             onClick={send}
-            disabled={busy}
+            disabled={busy || isSimulating}
           >
-            {busy ? t("state.loading") : t("sos.submit")}
+            {isSimulating ? "SOS disabled in simulation" : busy ? t("state.loading") : t("sos.submit")}
           </button>
         ) : (
           <div className="space-y-3">

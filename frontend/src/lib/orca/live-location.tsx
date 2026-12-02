@@ -9,10 +9,17 @@ import {
   type ReactNode,
 } from "react";
 import {
+  apiFetch,
   startLiveLocation,
   stopLiveLocation,
   updateLiveLocation,
 } from "@/services/api";
+import {
+  BOAT_SIMULATION_ROUTES,
+  isDemoAccount,
+  sampleBoatTrackStep,
+  type BoatRouteId,
+} from "./boat-simulation";
 import { haversineKm, type Coords } from "./geo";
 import {
   mapGeolocationError,
@@ -22,6 +29,7 @@ import {
 import { useSession } from "./session";
 
 export const LIVE_SYNC_INTERVAL_MS = 15_000;
+export const SIMULATION_TICK_MS = 2_000;
 const MIN_MOVE_SYNC_KM = 0.015; // 15 metres
 const MIN_MOVE_SYNC_GAP_MS = 5_000;
 
@@ -40,6 +48,16 @@ export interface LiveLocationContextValue {
     durationMinutes?: number;
   }) => Promise<boolean>;
   stopLiveSharing: () => Promise<void>;
+  // Part C3: Simulation mode for demo accounts (strictly isolated from real SOS)
+  canUseSimulation: boolean;
+  isSimulating: boolean;
+  simulationRouteId: BoatRouteId;
+  simulationRouteName: string;
+  simulationFix: GpsFix | null;
+  simulationTrail: Coords[];
+  simulationProgressPct: number;
+  startSimulation: (routeId?: BoatRouteId) => void;
+  stopSimulation: () => void;
 }
 
 const LiveLocationContext = createContext<LiveLocationContextValue | null>(null);
@@ -56,8 +74,18 @@ export function LiveLocationProvider({ children }: { children: ReactNode }) {
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [liveError, setLiveError] = useState<string | null>(null);
 
+  // Simulation mode state (C3)
+  const [serverDemoEnabled, setServerDemoEnabled] = useState(false);
+  const [isSimulating, setIsSimulating] = useState(false);
+  const [simulationRouteId, setSimulationRouteId] = useState<BoatRouteId>("veraval");
+  const [simulationFix, setSimulationFix] = useState<GpsFix | null>(null);
+  const [simulationTrail, setSimulationTrail] = useState<Coords[]>([]);
+  const [simulationProgressPct, setSimulationProgressPct] = useState(0);
+
   const watchIdRef = useRef<number | null>(null);
   const heartbeatRef = useRef<number | null>(null);
+  const simTimerRef = useRef<number | null>(null);
+  const simStepRef = useRef<number>(0);
   const sessionIdRef = useRef<string | null>(null);
   const expiresAtRef = useRef<number | null>(null);
   const latestFixRef = useRef<GpsFix | null>(null);
@@ -65,6 +93,29 @@ export function LiveLocationProvider({ children }: { children: ReactNode }) {
   const lastSyncTimeRef = useRef<number>(0);
   const syncInFlightRef = useRef(false);
   const activeRunIdRef = useRef(0);
+
+  const canUseSimulation = Boolean(user) && (isDemoAccount(user) || serverDemoEnabled);
+
+  // Check once per signed-in user if backend DEMO_MODE is active
+  useEffect(() => {
+    if (!user || isDemoAccount(user)) {
+      return;
+    }
+    let cancelled = false;
+    void apiFetch("/api/marine/demo-scenarios")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && typeof data === "object" && Object.keys(data).length > 0) {
+          setServerDemoEnabled(true);
+        }
+      })
+      .catch(() => {
+        /* ignore when offline or mocked */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   const clearTimersAndWatch = useCallback(() => {
     if (
@@ -79,6 +130,18 @@ export function LiveLocationProvider({ children }: { children: ReactNode }) {
       window.clearInterval(heartbeatRef.current);
       heartbeatRef.current = null;
     }
+  }, []);
+
+  const stopSimulation = useCallback(() => {
+    if (simTimerRef.current !== null) {
+      window.clearInterval(simTimerRef.current);
+      simTimerRef.current = null;
+    }
+    simStepRef.current = 0;
+    setIsSimulating(false);
+    setSimulationFix(null);
+    setSimulationTrail([]);
+    setSimulationProgressPct(0);
   }, []);
 
   const stopLiveSharing = useCallback(async () => {
@@ -104,16 +167,60 @@ export function LiveLocationProvider({ children }: { children: ReactNode }) {
     }
   }, [clearTimersAndWatch]);
 
-  // Stop live tracking immediately when user signs out or provider unmounts
+  const startSimulation = useCallback(
+    (routeId: BoatRouteId = simulationRouteId) => {
+      // Strictly mutually exclusive: stop real live sharing before starting simulation
+      if (sessionIdRef.current || watchIdRef.current !== null) {
+        void stopLiveSharing();
+      }
+      if (simTimerRef.current !== null) {
+        window.clearInterval(simTimerRef.current);
+        simTimerRef.current = null;
+      }
+
+      const activeRoute: BoatRouteId = routeId in BOAT_SIMULATION_ROUTES ? routeId : "veraval";
+      setSimulationRouteId(activeRoute);
+      simStepRef.current = 0;
+
+      const initial = sampleBoatTrackStep(activeRoute, 0, Date.now());
+      setSimulationFix(initial.fix);
+      setSimulationTrail([{ lat: initial.fix.lat, lon: initial.fix.lon }]);
+      setSimulationProgressPct(initial.progressPct);
+      setIsSimulating(true);
+
+      simTimerRef.current = window.setInterval(() => {
+        simStepRef.current += 1;
+        const sample = sampleBoatTrackStep(activeRoute, simStepRef.current, Date.now());
+        setSimulationFix(sample.fix);
+        setSimulationProgressPct(sample.progressPct);
+        setSimulationTrail((prev) => [
+          ...prev.slice(-49),
+          { lat: sample.fix.lat, lon: sample.fix.lon },
+        ]);
+      }, SIMULATION_TICK_MS);
+    },
+    [simulationRouteId, stopLiveSharing],
+  );
+
+  // Stop live tracking and simulation immediately when user signs out or provider unmounts
   useEffect(() => {
-    if (!user && (sessionIdRef.current || watchIdRef.current !== null)) {
-      void stopLiveSharing();
+    if (!user) {
+      if (sessionIdRef.current || watchIdRef.current !== null) {
+        void stopLiveSharing();
+      }
+      if (simTimerRef.current !== null) {
+        stopSimulation();
+      }
     }
-  }, [user, stopLiveSharing]);
+  }, [user, stopLiveSharing, stopSimulation]);
 
   useEffect(() => {
     return () => {
       clearTimersAndWatch();
+      if (simTimerRef.current !== null) {
+        window.clearInterval(simTimerRef.current);
+        simTimerRef.current = null;
+      }
     };
   }, [clearTimersAndWatch]);
 
@@ -184,6 +291,9 @@ export function LiveLocationProvider({ children }: { children: ReactNode }) {
         setLiveError(mapGeolocationError(null).message);
         return false;
       }
+
+      // Stop simulation mode if active so live and simulated positions never mix
+      stopSimulation();
 
       clearTimersAndWatch();
       const runId = ++activeRunIdRef.current;
@@ -298,7 +408,7 @@ export function LiveLocationProvider({ children }: { children: ReactNode }) {
         );
       });
     },
-    [clearTimersAndWatch, pushUpdate, stopLiveSharing],
+    [clearTimersAndWatch, pushUpdate, stopLiveSharing, stopSimulation],
   );
 
   const value = useMemo<LiveLocationContextValue>(
@@ -314,6 +424,15 @@ export function LiveLocationProvider({ children }: { children: ReactNode }) {
       liveError,
       startLiveSharing,
       stopLiveSharing,
+      canUseSimulation,
+      isSimulating,
+      simulationRouteId,
+      simulationRouteName: BOAT_SIMULATION_ROUTES[simulationRouteId].name,
+      simulationFix,
+      simulationTrail,
+      simulationProgressPct,
+      startSimulation,
+      stopSimulation,
     }),
     [
       isLiveSharing,
@@ -327,6 +446,14 @@ export function LiveLocationProvider({ children }: { children: ReactNode }) {
       liveError,
       startLiveSharing,
       stopLiveSharing,
+      canUseSimulation,
+      isSimulating,
+      simulationRouteId,
+      simulationFix,
+      simulationTrail,
+      simulationProgressPct,
+      startSimulation,
+      stopSimulation,
     ],
   );
 

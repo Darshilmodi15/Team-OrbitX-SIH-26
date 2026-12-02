@@ -39,6 +39,7 @@ class SOSBroadcastRequest(BaseModel):
     contact_phone: Optional[str] = Field(default=None, max_length=50, description="Skipper or contact mobile number")
     location_name: Optional[str] = Field(default=None, max_length=255, description="User-confirmed incident location label, not a reverse-geocoded address")
     location_source: Literal["selected", "gps", "manual", "unspecified"] = "unspecified"
+    is_simulation: bool = Field(default=False, description="Must be false; SOS recording is strictly disabled during simulation mode")
 
     @field_validator("emergency_nature", mode="before")
     @classmethod

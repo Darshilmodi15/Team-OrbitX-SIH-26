@@ -135,6 +135,38 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         )}
+        {live?.isSimulating && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="border-t border-amber-500/50 bg-amber-500/20 text-amber-950 dark:text-amber-100"
+          >
+            <div className="orca-container flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className="rounded bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                  Simulation, not live
+                </span>
+                <span className="font-semibold">{live.simulationRouteName}</span>
+                {live.simulationFix && (
+                  <span className="font-mono text-[11px] opacity-90">
+                    {formatPreciseCoords(live.simulationFix.lat, live.simulationFix.lon)}
+                    {formatAccuracyMeters(live.simulationFix.accuracyM)
+                      ? ` (${formatAccuracyMeters(live.simulationFix.accuracyM)})`
+                      : ""}
+                  </span>
+                )}
+                <span className="font-semibold text-destructive">· SOS recording disabled</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => live.stopSimulation()}
+                className="min-h-8 shrink-0 cursor-pointer rounded-md border border-amber-600/50 bg-background px-2.5 text-xs font-bold text-amber-900 transition hover:bg-muted dark:text-amber-200"
+              >
+                Stop simulation
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       <main id="main-content" tabIndex={-1} className="orca-container w-full flex-1 py-4 pb-24 lg:pb-8">{locationNotice && <p role="alert" className="mb-4 rounded-md border border-border bg-muted p-3">{t("loc.title")}. {t("loc.why")}</p>}{children}</main>

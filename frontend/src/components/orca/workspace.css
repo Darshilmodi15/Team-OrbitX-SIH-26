@@ -1575,3 +1575,45 @@
   font-size: 10.5px;
   margin-top: 4px;
 }
+.orca-vessel-marker {
+  background: transparent;
+  border: 0;
+}
+.orca-vessel-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.orca-vessel-puck {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: #ffffff;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.orca-vessel-simulation .orca-vessel-puck {
+  background: #d97706;
+}
+.orca-vessel-live .orca-vessel-puck {
+  background: #059669;
+}
+.orca-vessel-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.orca-vessel-simulation .orca-vessel-tag {
+  background: #b45309;
+}
+.orca-vessel-live .orca-vessel-tag {
+  background: #047857;
+}

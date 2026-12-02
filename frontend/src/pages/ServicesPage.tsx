@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   Check,
@@ -8,19 +9,23 @@ import {
   ExternalLink,
   Gauge,
   Info,
+  Map as MapIcon,
   MapPin,
   MessageCircle,
   MessageSquare,
   Navigation,
   PhoneCall,
+  Play,
   Radio,
   RefreshCw,
   Share2,
+  Ship,
   Square,
 } from "lucide-react";
 import { AppShell } from "@/components/orca/AppShell";
 import EmergencySOSModal from "@/components/EmergencySOSModal";
 import { SEO } from "@/components/SEO";
+import { BOAT_SIMULATION_ROUTES, type BoatRouteId } from "@/lib/orca/boat-simulation";
 import { useI18n } from "@/lib/orca/i18n";
 import { useOptionalLiveLocation } from "@/lib/orca/live-location";
 import { useSession } from "@/lib/orca/session";
@@ -63,9 +68,11 @@ export default function ServicesPage() {
   const [gpsError, setGpsError] = useState<GeolocationErrorInfo | null>(null);
   const [liveConsent, setLiveConsent] = useState(false);
   const [liveDurationMinutes, setLiveDurationMinutes] = useState(120);
+  const [selectedSimRoute, setSelectedSimRoute] = useState<BoatRouteId>("veraval");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const mountedRef = useRef(true);
 
+  const isSimulating = Boolean(live?.isSimulating);
   const gpsFix = (live?.isLiveSharing && live.liveFix) ? live.liveFix : manualGpsFix;
 
   useEffect(() => {
@@ -116,6 +123,7 @@ export default function ServicesPage() {
   }
 
   async function openEmergency() {
+    if (isSimulating) return;
     let activeFix = gpsFix;
     if (!activeFix && typeof navigator !== "undefined" && navigator.geolocation) {
       activeFix = await acquireGpsFix(6000);
@@ -149,6 +157,7 @@ export default function ServicesPage() {
   }
 
   async function openGpsEmergency() {
+    if (isSimulating) return;
     const fix = await acquireGpsFix(10000);
     if (!mountedRef.current || !fix) return;
     setEmergencyCoords({
@@ -255,14 +264,38 @@ export default function ServicesPage() {
           </a>
           <button
             type="button"
-            className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md bg-danger px-4 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-50 shadow-sm"
+            className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md bg-danger px-4 text-sm font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 shadow-sm"
             onClick={() => void openEmergency()}
-            disabled={gpsBusy}
+            disabled={gpsBusy || isSimulating}
           >
             <Radio className="size-4" aria-hidden />
-            <span>{gpsBusy ? t("loc.searching") : t("svc.transmitSos")}</span>
+            <span>
+              {isSimulating
+                ? "SOS disabled in simulation"
+                : gpsBusy
+                  ? t("loc.searching")
+                  : t("svc.transmitSos")}
+            </span>
           </button>
         </div>
+        {isSimulating && (
+          <div
+            role="alert"
+            className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/50 bg-amber-500/15 p-2.5 text-xs font-medium text-amber-950 dark:text-amber-100"
+          >
+            <span>
+              <strong>Simulation, not live:</strong> SOS recording is disabled while Simulation mode
+              is active. Stop simulation to record a real SOS, or dial 112 / 1554 directly.
+            </span>
+            <button
+              type="button"
+              onClick={() => live?.stopSimulation()}
+              className="min-h-8 shrink-0 cursor-pointer rounded border border-amber-600/50 bg-background px-2.5 text-xs font-bold text-amber-900 hover:bg-muted dark:text-amber-200"
+            >
+              Stop simulation
+            </button>
+          </div>
+        )}
       </div>
 
       {/* High-Accuracy GPS & Share My Location Card (C1) */}
@@ -596,6 +629,105 @@ export default function ServicesPage() {
         </section>
       )}
 
+      {/* Demo Boat Track Simulation Card (C3 — demo accounts / DEMO_MODE only) */}
+      {live?.canUseSimulation && (
+        <section
+          aria-label="Boat track simulation"
+          className="mt-4 rounded-md border border-amber-500/40 bg-card p-4 text-card-foreground shadow-xs"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+                <Ship className="size-4 text-amber-500" aria-hidden />
+                <span>Coastal boat track simulation</span>
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Demo-only coastal vessel replay with moving marker and realistic GPS accuracy. Cannot
+                be used to record real SOS alerts.
+              </p>
+            </div>
+            <span className="rounded-full border border-amber-500/50 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-900 dark:text-amber-200">
+              Simulation, not live
+            </span>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span>Demo route:</span>
+              <select
+                value={live.isSimulating ? live.simulationRouteId : selectedSimRoute}
+                onChange={(e) => {
+                  const next = e.target.value as BoatRouteId;
+                  setSelectedSimRoute(next);
+                  if (live.isSimulating) live.startSimulation(next);
+                }}
+                className="min-h-10 rounded-md border border-input bg-background px-2.5 text-xs text-foreground"
+              >
+                {Object.values(BOAT_SIMULATION_ROUTES).map((route) => (
+                  <option key={route.id} value={route.id}>
+                    {route.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {live.isSimulating ? (
+              <button
+                type="button"
+                onClick={() => live.stopSimulation()}
+                className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md bg-amber-600 px-4 text-xs font-bold text-white transition hover:bg-amber-700"
+              >
+                <Square className="size-3.5 fill-current" aria-hidden />
+                <span>Stop simulation</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => live.startSimulation(selectedSimRoute)}
+                className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-amber-500/50 bg-amber-500/15 px-4 text-xs font-bold text-amber-900 transition hover:bg-amber-500/25 dark:text-amber-200"
+              >
+                <Play className="size-3.5 fill-current" aria-hidden />
+                <span>Start boat simulation</span>
+              </button>
+            )}
+
+            {live.isSimulating && (
+              <Link
+                to="/map"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-semibold text-foreground transition hover:bg-muted"
+              >
+                <MapIcon className="size-3.5 text-amber-500" aria-hidden />
+                <span>View moving boat on map</span>
+              </Link>
+            )}
+          </div>
+
+          {live.isSimulating && live.simulationFix && (
+            <div className="mt-3 grid grid-cols-1 gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs sm:grid-cols-3">
+              <div>
+                <p className="text-[11px] text-muted-foreground">Simulated position</p>
+                <p className="font-mono font-semibold text-foreground">
+                  {formatPreciseCoords(live.simulationFix.lat, live.simulationFix.lon)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">Simulated accuracy</p>
+                <p className="font-semibold text-foreground">
+                  {formatAccuracyMeters(live.simulationFix.accuracyM) ?? "±10 m"}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">Speed & heading</p>
+                <p className="font-semibold text-foreground">
+                  {formatSpeedReadout(live.simulationFix.speedMps) ?? "—"} ·{" "}
+                  {formatHeadingReadout(live.simulationFix.headingDeg) ?? "—"}
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {emergencyCoords && sosOpen && (
         <EmergencySOSModal
           isOpen={sosOpen}
@@ -604,6 +736,7 @@ export default function ServicesPage() {
           currentLang={lang}
           locationName={emergencyCoords.name}
           locationSource={emergencyCoords.source}
+          isSimulating={isSimulating}
         />
       )}
 

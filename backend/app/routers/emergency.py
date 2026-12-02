@@ -37,6 +37,11 @@ def trigger_sos_broadcast(request: SOSBroadcastRequest, user: UserProfile = Depe
     logs beacon telemetry, and returns IMO-standard MAYDAY VHF Channel 16 transcript and hotlines.
     """
     rate_limiter.check("sos_broadcast", user.id, limit=5, window_seconds=60)
+    if request.is_simulation:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="SOS_DISABLED_IN_SIMULATION",
+        )
     if request.location_source == "selected":
         # A saved selection is owner-scoped. Do not accept an old tab's coordinates
         # after this account changes its location on another device.

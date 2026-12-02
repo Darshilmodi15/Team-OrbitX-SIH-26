@@ -34,7 +34,14 @@ import {
   useMarineSnapshot,
   type MarineSnapshot,
 } from "@/lib/orca/snapshot";
-import type { CursorReadout } from "./CoastMap";
+import type { CursorReadout, VesselTrackOverlay } from "./CoastMap";
+import { useOptionalLiveLocation } from "@/lib/orca/live-location";
+import {
+  formatAccuracyMeters,
+  formatHeadingReadout,
+  formatPreciseCoords,
+  formatSpeedReadout,
+} from "@/lib/orca/location-share";
 import { MarineConditions } from "./Conditions";
 import { SnapshotDetails } from "./SnapshotDetails";
 import "./workspace.css";
@@ -72,7 +79,28 @@ export function MapPanel({
   const { t, lang } = useI18n();
   const inRouter = useInRouterContext();
   const network = useConnectivity();
+  const live = useOptionalLiveLocation();
   const state = useMarineSnapshot();
+  const vesselTrack = useMemo<VesselTrackOverlay | null>(() => {
+    if (onSelect || !live) return null;
+    if (live.isSimulating && live.simulationFix) {
+      return {
+        mode: "simulation",
+        fix: live.simulationFix,
+        trail: live.simulationTrail,
+        label: live.simulationRouteName,
+      };
+    }
+    if (live.isLiveSharing && live.liveFix) {
+      return {
+        mode: "live",
+        fix: live.liveFix,
+        trail: live.liveTrail,
+        label: "Your live vessel track",
+      };
+    }
+    return null;
+  }, [onSelect, live]);
   const { activate } = state;
   useEffect(() => {
     if (!onSelect && !provided) activate();
@@ -524,6 +552,42 @@ export function MapPanel({
           {alarmNotice}
         </p>
       )}
+      {!onSelect && live?.isSimulating && live.simulationFix && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-950 dark:text-amber-100"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <strong className="rounded bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+              Simulation, not live
+            </strong>
+            <span className="font-medium">{live.simulationRouteName}</span>
+            <span className="font-mono text-[11px]">
+              {formatPreciseCoords(live.simulationFix.lat, live.simulationFix.lon)}
+              {formatAccuracyMeters(live.simulationFix.accuracyM)
+                ? ` (${formatAccuracyMeters(live.simulationFix.accuracyM)})`
+                : ""}
+            </span>
+            {formatSpeedReadout(live.simulationFix.speedMps) && (
+              <span className="text-[11px] opacity-90">
+                · {formatSpeedReadout(live.simulationFix.speedMps)}
+              </span>
+            )}
+            {formatHeadingReadout(live.simulationFix.headingDeg) && (
+              <span className="text-[11px] opacity-90">
+                · {formatHeadingReadout(live.simulationFix.headingDeg)}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => live.stopSimulation()}
+            className="min-h-8 shrink-0 cursor-pointer rounded border border-amber-600/50 bg-background px-2.5 text-xs font-bold text-amber-800 hover:bg-muted dark:text-amber-200"
+          >
+            Stop simulation
+          </button>
+        </div>
+      )}
       {mode !== "text" ? (
         <div
           className="map-canvas"
@@ -562,6 +626,7 @@ export function MapPanel({
                 showSpecies && optionalAllowed ? species.data : undefined
               }
               earth={showEarth && optionalAllowed ? earth.data : undefined}
+              vesselTrack={vesselTrack}
             />
           </Suspense>
           {!onSelect && (

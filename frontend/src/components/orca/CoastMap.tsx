@@ -3,6 +3,7 @@ import type { Map as LeafletMap, LayerGroup, TileLayer } from "leaflet";
 import { askAssistantLabel } from "@/lib/brand";
 import { useI18n } from "@/lib/orca/i18n";
 import type { Coords } from "@/lib/orca/geo";
+import type { GpsFix } from "@/lib/orca/location-share";
 import { type MarineSnapshot } from "@/lib/orca/snapshot";
 import {
   bearing,
@@ -132,6 +133,49 @@ function buildGridMetricCard(
   return card;
 }
 
+export type VesselTrackOverlay = {
+  mode: "live" | "simulation";
+  fix: GpsFix;
+  trail: Coords[];
+  label: string;
+};
+
+function buildVesselMarker(
+  mode: "live" | "simulation",
+  headingDeg: number | null,
+  label: string,
+): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = `orca-vessel-wrap orca-vessel-${mode}`;
+
+  const puck = document.createElement("span");
+  puck.className = "orca-vessel-puck";
+  const svg = createSvgElement("svg", {
+    viewBox: "0 0 24 24",
+    width: "16",
+    height: "16",
+    fill: "none",
+    "aria-hidden": "true",
+  });
+  if (typeof headingDeg === "number" && Number.isFinite(headingDeg)) {
+    svg.style.transform = `rotate(${headingDeg}deg)`;
+  }
+  svg.appendChild(
+    createSvgElement("path", {
+      d: "M12 2L19 20L12 16.2L5 20L12 2Z",
+      fill: "currentColor",
+    }),
+  );
+  puck.appendChild(svg);
+  wrap.appendChild(puck);
+
+  const badge = document.createElement("span");
+  badge.className = "orca-vessel-tag";
+  badge.textContent = label;
+  wrap.appendChild(badge);
+  return wrap;
+}
+
 /** Only provided snapshot geometry is plotted. Tile imagery is a basemap. */
 export default function CoastMap({
   center,
@@ -154,6 +198,7 @@ export default function CoastMap({
   showVectors = false,
   species,
   earth,
+  vesselTrack = null,
   zoom,
 }: {
   center: Coords;
@@ -176,6 +221,7 @@ export default function CoastMap({
   showVectors?: boolean;
   species?: SpeciesResult;
   earth?: EarthResult;
+  vesselTrack?: VesselTrackOverlay | null;
   zoom?: number;
 }) {
   const el = useRef<HTMLDivElement>(null),
@@ -742,6 +788,70 @@ export default function CoastMap({
         interactive: false,
       }).addTo(group);
     }
+
+    // 9. Moving vessel / live GPS track overlay (Part C2 live sharing & Part C3 simulation)
+    if (
+      vesselTrack &&
+      Number.isFinite(vesselTrack.fix.lat) &&
+      Number.isFinite(vesselTrack.fix.lon)
+    ) {
+      const isSim = vesselTrack.mode === "simulation";
+      const trackColor = isSim ? "#d97706" : "#059669";
+      const fillColor = isSim ? "#f59e0b" : "#10b981";
+      const { fix, trail } = vesselTrack;
+
+      if (trail.length >= 2) {
+        L.polyline(
+          trail.map((pt) => [pt.lat, pt.lon] as [number, number]),
+          {
+            color: trackColor,
+            weight: 3,
+            dashArray: isSim ? "8 6" : undefined,
+            opacity: 0.9,
+            interactive: false,
+          },
+        ).addTo(group);
+      }
+
+      if (typeof fix.accuracyM === "number" && fix.accuracyM > 0) {
+        L.circle([fix.lat, fix.lon], {
+          radius: Math.max(fix.accuracyM, 15),
+          color: trackColor,
+          weight: 1.5,
+          fillColor,
+          fillOpacity: 0.16,
+          interactive: false,
+        }).addTo(group);
+      }
+
+      const tag = isSim ? "Simulation, not live" : "Live GPS";
+      const markerEl = buildVesselMarker(vesselTrack.mode, fix.headingDeg, tag);
+      const speedNote =
+        typeof fix.speedMps === "number"
+          ? ` · ${(fix.speedMps * 1.943844).toFixed(1)} kn`
+          : "";
+      const headingNote =
+        typeof fix.headingDeg === "number"
+          ? ` · ${Math.round(fix.headingDeg)}°`
+          : "";
+      const accNote =
+        typeof fix.accuracyM === "number" ? ` · ±${Math.round(fix.accuracyM)} m` : "";
+      L.marker([fix.lat, fix.lon], {
+        icon: L.divIcon({
+          html: markerEl,
+          className: "orca-vessel-marker",
+          iconSize: [128, 48],
+          iconAnchor: [64, 16],
+        }),
+      })
+        .bindPopup(
+          text(
+            `${vesselTrack.label} (${tag}) · ${fix.lat.toFixed(6)}, ${fix.lon.toFixed(6)}${accNote}${speedNote}${headingNote}`,
+          ),
+        )
+        .bindTooltip(text(`${tag} · ${fix.lat.toFixed(4)}, ${fix.lon.toFixed(4)}`))
+        .addTo(group);
+    }
   }, [
     ready,
     satellite,
@@ -757,6 +867,7 @@ export default function CoastMap({
     showVectors,
     species,
     earth,
+    vesselTrack,
     t,
   ]);
 

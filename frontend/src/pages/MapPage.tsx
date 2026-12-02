@@ -1,18 +1,20 @@
 import { useEffect, useState } from "react";
 import { fetchSnapshotById, type MarineSnapshot } from "@/lib/orca/snapshot";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Play, Square } from "lucide-react";
 import { AppShell } from "@/components/orca/AppShell";
 import { MapPanel } from "@/components/orca/MapPanel";
 import { APP_NAME, getLocalizedAppName } from "@/lib/brand";
 import { SEO } from "@/components/SEO";
 import { useI18n } from "@/lib/orca/i18n";
+import { useOptionalLiveLocation } from "@/lib/orca/live-location";
 import { useSession } from "@/lib/orca/session";
 import "@/components/orca/workspace.css";
 
 export default function MapPage() {
   const { lang, t } = useI18n();
   const { location } = useSession();
+  const live = useOptionalLiveLocation();
   const [params] = useSearchParams();
   const id = params.get("snapshot");
   const rawReturn = params.get("return");
@@ -61,15 +63,38 @@ export default function MapPage() {
               {appName} · {historical?.location.name || location?.label || t("loc.current")}
             </p>
           </div>
-          {returnTo && (
-            <Link
-              to={returnTo}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted shadow-xs"
-            >
-              <ArrowLeft className="size-3.5" aria-hidden />
-              <span>{t("cta.back")}</span>
-            </Link>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {live?.canUseSimulation && (
+              <button
+                type="button"
+                onClick={() =>
+                  live.isSimulating ? live.stopSimulation() : live.startSimulation()
+                }
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/10 px-3 text-xs font-semibold text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-200"
+              >
+                {live.isSimulating ? (
+                  <>
+                    <Square className="size-3 fill-current" aria-hidden />
+                    <span>Stop boat simulation</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="size-3 fill-current" aria-hidden />
+                    <span>Simulate boat track</span>
+                  </>
+                )}
+              </button>
+            )}
+            {returnTo && (
+              <Link
+                to={returnTo}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted shadow-xs"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden />
+                <span>{t("cta.back")}</span>
+              </Link>
+            )}
+          </div>
         </div>
 
         {id && historical?.snapshot_id !== id ? (
