@@ -3,7 +3,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "0010_user_feedback"
-down_revision = "0009_live_location_and_sos_precision"
+down_revision = "0009_live_location_sos"
 branch_labels = None
 depends_on = None
 

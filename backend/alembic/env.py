@@ -3,7 +3,7 @@ import sys
 from logging.config import fileConfig
 from typing import Any
 
-from sqlalchemy import engine_from_config, event, pool
+from sqlalchemy import engine_from_config, event, inspect, pool, text
 
 from alembic import context
 
@@ -90,6 +90,20 @@ def run_migrations_online() -> None:
             )
 
     try:
+        # SQLite does not enforce VARCHAR(32) on alembic_version; normalize any local
+        # SQLite DB that recorded the pre-shortened 36-char 0009 revision ID using a
+        # separate committed connection so Alembic's migration connection stays clean.
+        if is_sqlite:
+            with connectable.begin() as repair_conn:
+                if inspect(repair_conn).has_table("alembic_version"):
+                    repair_conn.execute(
+                        text(
+                            "UPDATE alembic_version "
+                            "SET version_num = '0009_live_location_sos' "
+                            "WHERE version_num = '0009_live_location_and_sos_precision'"
+                        )
+                    )
+
         with connectable.connect() as connection:
             context.configure(
                 connection=connection, target_metadata=target_metadata

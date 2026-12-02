@@ -2,7 +2,7 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0009_live_location_and_sos_precision"
+revision = "0009_live_location_sos"
 down_revision = "0008_email_otp_verification"
 branch_labels = None
 depends_on = None

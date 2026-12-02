@@ -69,7 +69,7 @@ def test_alembic_0010_user_feedback_upgrade_and_downgrade(tmp_path: Path, monkey
     }.issubset(cols)
     engine.dispose()
 
-    command.downgrade(alembic_cfg, "0009_live_location_and_sos_precision")
+    command.downgrade(alembic_cfg, "0009_live_location_sos")
     engine = create_engine(db_url)
     insp = inspect(engine)
     assert "user_feedback" not in insp.get_table_names()
