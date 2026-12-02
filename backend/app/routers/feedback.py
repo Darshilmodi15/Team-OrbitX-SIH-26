@@ -163,6 +163,29 @@ def submit_feedback(
             background_tasks=background_tasks,
         )
 
+    # H3: Also notify ADMIN_NOTIFY_EMAIL from alerts@matsya.app when distinct from support email
+    from app.services.notifications.admin_alerts import (
+        enqueue_admin_feedback_alert,
+        get_admin_notify_email,
+    )
+
+    admin_email = get_admin_notify_email()
+    if admin_email and admin_email.lower() != support_email.lower():
+        enqueue_admin_feedback_alert(
+            db,
+            feedback_id=record.id,
+            rating=record.rating,
+            message=record.message,
+            contact=record.contact,
+            user_id=user.id if user else None,
+            user_name=user.name if user else None,
+            user_email=user.email if user else None,
+            page_path=record.page_path,
+            language=record.language,
+            created_at=record.created_at,
+            background_tasks=background_tasks,
+        )
+
     delivery_status = "queued" if outbox_row.status == "pending" else outbox_row.status
     record.email_delivery_status = delivery_status
     db.add(record)

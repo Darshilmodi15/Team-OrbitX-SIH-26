@@ -56,11 +56,12 @@ def trigger_sos_broadcast(
             if row is None or (row.latitude, row.longitude) != (request.lat, request.lon):
                 raise HTTPException(status_code=409, detail="SOS_SELECTED_LOCATION_CHANGED")
     response = emergency_service.broadcast_sos(request, user_id=user.id, reporter_user=user)
-    if user.email:
-        from app.db.session import get_db_context
-        from app.services.notifications.user_emails import enqueue_sos_recorded_receipt
+    from app.db.session import get_db_context
+    from app.services.notifications.admin_alerts import enqueue_admin_sos_alert
+    from app.services.notifications.user_emails import enqueue_sos_recorded_receipt
 
-        with get_db_context() as db:
+    with get_db_context() as db:
+        if user.email:
             enqueue_sos_recorded_receipt(
                 db,
                 user_id=user.id,
@@ -74,6 +75,24 @@ def trigger_sos_broadcast(
                 background_tasks=background_tasks,
                 commit=False,
             )
+        enqueue_admin_sos_alert(
+            db,
+            sos_id=response.sos_id,
+            reporter_name=user.name,
+            reporter_email=user.email,
+            contact_phone=request.contact_phone or user.mobile_number,
+            phone_verified=bool(getattr(user, "phone_verified", False)),
+            lat=request.lat,
+            lon=request.lon,
+            accuracy_m=request.accuracy_m,
+            vessel_name=request.vessel_name or "Fishing Craft / Motor Vessel",
+            crew_count=request.crew_count,
+            emergency_nature=str(request.emergency_nature.value if hasattr(request.emergency_nature, "value") else request.emergency_nature),
+            assigned_mrcc=response.assigned_mrcc,
+            notes=request.notes,
+            background_tasks=background_tasks,
+            commit=False,
+        )
     return response
 
 

@@ -122,6 +122,21 @@ def register_user(request: RegisterRequest, req: Request, background_tasks: Back
             ip_address=client_ip,
             background_tasks=background_tasks,
         )
+        from app.db.session import get_db_context
+        from app.services.notifications.admin_alerts import enqueue_admin_new_signup
+
+        with get_db_context() as db:
+            enqueue_admin_new_signup(
+                db,
+                user_id=profile.id,
+                name=profile.name,
+                email=profile.email,
+                mobile_number=profile.mobile_number,
+                language=profile.preferred_language,
+                method="email_otp",
+                background_tasks=background_tasks,
+                commit=False,
+            )
         return RegisterResponse(
             verification_required=True,
             email=profile.email or request.email,
@@ -214,6 +229,45 @@ def login_user(request: LoginRequest, req: Request, background_tasks: Background
             background_tasks=background_tasks,
             approx_location=extract_approx_location(req.headers),
         )
+        from app.db.models import DeviceSession
+        from app.db.session import get_db_context
+        from app.services.notifications.admin_alerts import (
+            enqueue_admin_portal_login,
+            enqueue_admin_user_login,
+        )
+
+        approx_loc = extract_approx_location(req.headers)
+        tok_payload = decode_token(token) or {}
+        sess_id = tok_payload.get("jti")
+        with get_db_context() as db:
+            sess_count = db.query(DeviceSession).filter(DeviceSession.user_id == profile.id).count()
+            if profile.role in (UserRole.GOVERNMENT, UserRole.SUPER_ADMIN):
+                enqueue_admin_portal_login(
+                    db,
+                    user_id=profile.id,
+                    name=profile.name,
+                    email=profile.email,
+                    role=profile.role.value,
+                    user_agent=req.headers.get("user-agent", "")[:512],
+                    approx_location=approx_loc,
+                    ip_address=client_ip,
+                    session_id=sess_id,
+                    background_tasks=background_tasks,
+                    commit=False,
+                )
+            else:
+                enqueue_admin_user_login(
+                    db,
+                    user_id=profile.id,
+                    name=profile.name,
+                    email=profile.email,
+                    user_agent=req.headers.get("user-agent", "")[:512],
+                    approx_location=approx_loc,
+                    is_first_login=(sess_count <= 1),
+                    session_id=sess_id,
+                    background_tasks=background_tasks,
+                    commit=False,
+                )
         return AuthResponse(access_token=token, user=profile)
     except EmailVerificationRequiredError as err:
         return JSONResponse(
@@ -279,6 +333,24 @@ def portal_login(request: LoginRequest, req: Request, background_tasks: Backgrou
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Portal access requires an officer or administrator account.",
         )
+    from app.db.session import get_db_context
+    from app.services.notifications.admin_alerts import enqueue_admin_portal_login
+
+    tok_payload = decode_token(token) or {}
+    with get_db_context() as db:
+        enqueue_admin_portal_login(
+            db,
+            user_id=profile.id,
+            name=profile.name,
+            email=profile.email,
+            role=profile.role.value,
+            user_agent=req.headers.get("user-agent", "")[:512],
+            approx_location=extract_approx_location(req.headers),
+            ip_address=client_ip,
+            session_id=tok_payload.get("jti"),
+            background_tasks=background_tasks,
+            commit=False,
+        )
     return AuthResponse(access_token=token, user=profile)
 
 
@@ -318,15 +390,66 @@ def login_with_google(request: GoogleLoginRequest, req: Request, background_task
     # an email for linking. Other existing accounts require password sign-in.
     authoritative_email = email.lower().endswith("@gmail.com") or bool(id_info.get("hd"))
     name = str(id_info.get("name") or id_info.get("given_name") or email.split("@")[0])[:255]
+    approx_loc = extract_approx_location(req.headers)
     profile, token = auth_service.login_or_register_google(
         subject=subject, email=email, name=name,
         authoritative_email=authoritative_email,
         preferred_language=request.preferred_language or "en",
         user_agent=req.headers.get("user-agent", "")[:512],
         ip_address=client_ip,
-        approx_location=extract_approx_location(req.headers),
+        approx_location=approx_loc,
         background_tasks=background_tasks,
     )
+    from app.db.models import DeviceSession
+    from app.db.session import get_db_context
+    from app.services.notifications.admin_alerts import (
+        enqueue_admin_new_signup,
+        enqueue_admin_portal_login,
+        enqueue_admin_user_login,
+    )
+
+    tok_payload = decode_token(token) or {}
+    sess_id = tok_payload.get("jti")
+    with get_db_context() as db:
+        sess_count = db.query(DeviceSession).filter(DeviceSession.user_id == profile.id).count()
+        if sess_count <= 1:
+            enqueue_admin_new_signup(
+                db,
+                user_id=profile.id,
+                name=profile.name,
+                email=profile.email,
+                language=profile.preferred_language,
+                method="google",
+                background_tasks=background_tasks,
+                commit=False,
+            )
+        if profile.role in (UserRole.GOVERNMENT, UserRole.SUPER_ADMIN):
+            enqueue_admin_portal_login(
+                db,
+                user_id=profile.id,
+                name=profile.name,
+                email=profile.email,
+                role=profile.role.value,
+                user_agent=req.headers.get("user-agent", "")[:512],
+                approx_location=approx_loc,
+                ip_address=client_ip,
+                session_id=sess_id,
+                background_tasks=background_tasks,
+                commit=False,
+            )
+        else:
+            enqueue_admin_user_login(
+                db,
+                user_id=profile.id,
+                name=profile.name,
+                email=profile.email,
+                user_agent=req.headers.get("user-agent", "")[:512],
+                approx_location=approx_loc,
+                is_first_login=(sess_count <= 1),
+                session_id=sess_id,
+                background_tasks=background_tasks,
+                commit=False,
+            )
     return AuthResponse(access_token=token, user=profile)
 
 

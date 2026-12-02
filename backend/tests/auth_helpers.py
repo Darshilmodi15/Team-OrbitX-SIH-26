@@ -54,8 +54,10 @@ def register_and_verify(
 
     assert reg_resp.status_code == 202, reg_resp.text
     assert captured, "Expected verification OTP email to be dispatched"
-    match = re.search(r"\b(\d{6})\b", captured[-1][2])
-    assert match, f"6-digit OTP not found in email body: {captured[-1][2]!r}"
+    user_emails = [body for to_addr, _subj, body in captured if to_addr.lower() == target_email.lower()]
+    assert user_emails, f"Expected verification OTP email to {target_email}, got {[c[0] for c in captured]}"
+    match = re.search(r"\b(\d{6})\b", user_emails[-1])
+    assert match, f"6-digit OTP not found in email body: {user_emails[-1]!r}"
     otp_code = match.group(1)
 
     verify_resp = client.post(

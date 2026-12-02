@@ -181,9 +181,21 @@ async def unavailable_provider_handler(request, exc):
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request, exc):
-    """Catch-all: ensures 500 errors return JSON with CORS headers instead of bare text."""
+    """Catch-all: ensures 500 errors return JSON with CORS headers and records error spikes (H3)."""
     import logging
     logging.getLogger("orca").error("Unhandled exception on %s %s: %s", request.method, request.url.path, exc, exc_info=True)
+    try:
+        from app.db.session import get_db_context
+        from app.services.notifications.admin_alerts import record_server_error_and_check_spike
+
+        with get_db_context() as db:
+            record_server_error_and_check_spike(
+                db,
+                path=str(request.url.path),
+                error_class=type(exc).__name__,
+            )
+    except Exception:
+        pass
     return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 def _today_ist_iso() -> str:
