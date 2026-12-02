@@ -14,6 +14,7 @@ import { useState, type ReactNode } from "react";
 import { MatsyaWordmark } from "./Logo";
 import { LanguageMenu } from "./LanguageMenu";
 import { AppearanceMenu } from "./AppearanceMenu";
+import { NotificationBell } from "./NotificationBell";
 import { GuidedTour } from "./GuidedTour";
 import { Footer } from "@/components/Footer";
 import { useI18n } from "@/lib/orca/i18n";
@@ -89,12 +90,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             })}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-            {user && user.role !== "user" && <span className="hidden rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-teal-300 sm:inline">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+            {user && user.role !== "user" && <span className="hidden rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-teal-700 dark:text-teal-300 sm:inline">
               {t(user?.role === "government" ? "ops.officer" : user?.role === "admin" ? "ops.admin" : "nav.dashboard")}
             </span>}
             <LanguageMenu />
             <AppearanceMenu />
+            <NotificationBell />
             <Link
               to="/faq"
               data-tour="nav-faq"
@@ -102,9 +104,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               title={faqLabel}
               aria-current={pathname === "/faq" ? "page" : undefined}
               className={cn(
-                "inline-flex size-9 sm:size-10 items-center justify-center rounded-md transition-colors",
+                "hidden sm:inline-flex size-9 items-center justify-center rounded-md transition-colors",
                 pathname === "/faq"
-                  ? "bg-teal-500/15 text-teal-400"
+                  ? "bg-teal-500/15 text-teal-600 dark:text-teal-400"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
@@ -116,17 +118,17 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={openFeedbackModal}
               aria-label={feedbackLabel}
               title={feedbackLabel}
-              className="inline-flex size-9 sm:size-10 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="inline-flex size-8 sm:size-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <MessageSquarePlus className="size-5" aria-hidden />
+              <MessageSquarePlus className="size-4 sm:size-5" aria-hidden />
             </button>
             <Link
               to="/settings"
               data-tour="nav-settings"
               aria-label={t("nav.settings")}
-              className="inline-flex size-9 sm:size-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="inline-flex size-8 sm:size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <Settings className="size-5" aria-hidden />
+              <Settings className="size-4 sm:size-5" aria-hidden />
             </Link>
           </div>
         </div>

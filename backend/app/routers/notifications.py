@@ -10,6 +10,7 @@ from app.db.models import EmailOutbox
 from app.db.session import get_db
 from app.models.notification_models import (
     LocationAlertCheckRequest,
+    NotificationSeverity,
     NotificationsResponse,
     SafetyNotification,
 )
@@ -163,9 +164,35 @@ def unsubscribe_web_push(
     return {"status": "removed" if removed else "not_found"}
 
 
+class SystemNoticeCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(..., min_length=2, max_length=255)
+    message: str = Field(..., min_length=2, max_length=2000)
+    severity: NotificationSeverity = NotificationSeverity.INFO
+    user_id: Optional[str] = None
+    action_link: Optional[str] = Field(default=None, max_length=500)
+
+
+@router.post("/system", response_model=SafetyNotification, status_code=status.HTTP_201_CREATED)
+def publish_system_notice(
+    request: SystemNoticeCreateRequest,
+    _actor: UserProfile = Depends(require_roles(UserRole.SUPER_ADMIN, UserRole.GOVERNMENT)),
+):
+    """Publishes a durable system notice to the in-app notification centre (global or targeted)."""
+    return notification_service.create_system_notice(
+        title=request.title,
+        message=request.message,
+        severity=request.severity,
+        user_id=request.user_id,
+        action_link=request.action_link,
+    )
+
+
 @router.get("", response_model=NotificationsResponse)
 def get_notifications(
     user_id: Optional[str] = Query(None, description="Optional user identifier (ignored in favor of verified JWT identity)"),
+    category: Optional[str] = Query(None, description="Optional category filter (SOS, WEATHER, GEOFENCE, GOVERNMENT, SYSTEM)"),
+    unread_only: bool = Query(False, description="Return only unread notifications"),
     authorization: Optional[str] = Header(None),
 ):
     """
@@ -175,7 +202,11 @@ def get_notifications(
     user = get_optional_current_user(authorization)
     resolved_uid = user.id if user else None
 
-    return notification_service.get_notifications_for_user(resolved_uid)
+    return notification_service.get_notifications_for_user(
+        resolved_uid,
+        category=category,
+        unread_only=unread_only,
+    )
 
 
 @router.patch("/{notification_id}/read", response_model=SafetyNotification)

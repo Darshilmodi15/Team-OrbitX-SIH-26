@@ -57,8 +57,19 @@ def trigger_sos_broadcast(
                 raise HTTPException(status_code=409, detail="SOS_SELECTED_LOCATION_CHANGED")
     response = emergency_service.broadcast_sos(request, user_id=user.id, reporter_user=user)
     from app.db.session import get_db_context
+    from app.services.notifications import notification_service
     from app.services.notifications.admin_alerts import enqueue_admin_sos_alert
     from app.services.notifications.user_emails import enqueue_sos_recorded_receipt
+
+    try:
+        notification_service.create_sos_notification(
+            user_id=user.id,
+            sos_id=response.sos_id,
+            status_label=response.status,
+            assigned_mrcc=response.assigned_mrcc,
+        )
+    except Exception:
+        pass
 
     with get_db_context() as db:
         if user.email:
@@ -109,6 +120,25 @@ def update_sos_status(sos_id: str, request: SOSStatusUpdate, _user: UserProfile 
     result = emergency_service.update_status(sos_id, request.status)
     if not result:
         raise HTTPException(status_code=404, detail="SOS request not found")
+    try:
+        from app.db.models import SOSRequest as DBSOSRequest
+        from app.db.session import get_db_context
+        from app.services.notifications import notification_service
+
+        sos_owner_id: Optional[str] = None
+        with get_db_context() as db:
+            row = db.query(DBSOSRequest).filter(DBSOSRequest.id == sos_id).first()
+            if row is not None:
+                sos_owner_id = row.user_id
+        if sos_owner_id:
+            notification_service.create_sos_notification(
+                user_id=sos_owner_id,
+                sos_id=sos_id,
+                status_label=request.status,
+                assigned_mrcc=result.assigned_mrcc,
+            )
+    except Exception:
+        pass
     return result
 
 

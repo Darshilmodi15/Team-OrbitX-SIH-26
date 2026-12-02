@@ -26,6 +26,7 @@ from app.db.models import (
     SystemSetting,
     User,
     UserLocation,
+    UserNotificationRead,
     UserPreference,
 )
 
@@ -387,7 +388,12 @@ class MarineObservationRepository:
 
 class NotificationRepository:
     @staticmethod
-    def list_for_user(db: Session, user_id: Optional[str] = None, limit: int = 50) -> List[Notification]:
+    def list_for_user(
+        db: Session,
+        user_id: Optional[str] = None,
+        limit: int = 100,
+        category: Optional[str] = None,
+    ) -> List[Notification]:
         query = db.query(Notification)
         if user_id:
             query = query.filter(
@@ -404,13 +410,56 @@ class NotificationRepository:
                     Notification.user_id == "global",
                 )
             )
-        return query.order_by(desc(Notification.created_at)).limit(limit).all()
+        if category:
+            query = query.filter(Notification.category == category.upper())
+        return query.order_by(desc(Notification.created_at), desc(Notification.id)).limit(limit).all()
+
+    @staticmethod
+    def get_by_id(db: Session, notif_id: str) -> Optional[Notification]:
+        return db.query(Notification).filter(Notification.id == notif_id).first()
 
     @staticmethod
     def create_notification(db: Session, notif: Notification) -> Notification:
         db.add(notif)
         db.flush()
         return notif
+
+    @staticmethod
+    def get_global_read_ids(db: Session, user_id: str, notification_ids: List[str]) -> set:
+        if not user_id or not notification_ids:
+            return set()
+        rows = (
+            db.query(UserNotificationRead.notification_id)
+            .filter(
+                UserNotificationRead.user_id == user_id,
+                UserNotificationRead.notification_id.in_(notification_ids),
+            )
+            .all()
+        )
+        return {row[0] for row in rows}
+
+    @staticmethod
+    def mark_global_read(db: Session, user_id: str, notif_id: str) -> bool:
+        existing = (
+            db.query(UserNotificationRead)
+            .filter(
+                UserNotificationRead.user_id == user_id,
+                UserNotificationRead.notification_id == notif_id,
+            )
+            .first()
+        )
+        if existing:
+            return False
+        db.add(
+            UserNotificationRead(
+                id=str(uuid.uuid4()),
+                user_id=user_id,
+                notification_id=notif_id,
+                read_at=datetime.now(timezone.utc),
+            )
+        )
+        db.flush()
+        return True
 
     @staticmethod
     def mark_read(db: Session, notif_id: str) -> Optional[Notification]:
@@ -428,9 +477,53 @@ class NotificationRepository:
             Notification.is_read.is_(False),
             Notification.user_id == user_id,
         )
-        count = query.update({Notification.is_read: True}, synchronize_session=False)
+        user_count = query.update({Notification.is_read: True}, synchronize_session=False)
+
+        global_rows = (
+            db.query(Notification.id)
+            .filter(
+                Notification.is_read.is_(False),
+                or_(Notification.user_id.is_(None), Notification.user_id == "global"),
+            )
+            .all()
+        )
+        global_ids = [row[0] for row in global_rows]
+        already_read = NotificationRepository.get_global_read_ids(db, user_id, global_ids)
+        now = datetime.now(timezone.utc)
+        global_added = 0
+        for gid in global_ids:
+            if gid not in already_read:
+                db.add(
+                    UserNotificationRead(
+                        id=str(uuid.uuid4()),
+                        user_id=user_id,
+                        notification_id=gid,
+                        read_at=now,
+                    )
+                )
+                global_added += 1
         db.flush()
-        return count
+        return int(user_count) + global_added
+
+    @staticmethod
+    def has_recent_alert(
+        db: Session,
+        user_id: str,
+        category: str,
+        title: str,
+        cutoff: datetime,
+    ) -> bool:
+        return (
+            db.query(Notification.id)
+            .filter(
+                Notification.user_id == user_id,
+                Notification.category == category,
+                Notification.title == title,
+                Notification.created_at >= cutoff,
+            )
+            .first()
+            is not None
+        )
 
 
 # =========================================================================

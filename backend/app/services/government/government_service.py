@@ -149,6 +149,31 @@ class GovernmentService:
             raise HTTPException(status_code=503, detail="ANNOUNCEMENT_STORAGE_UNAVAILABLE")
 
         logger.info(f"Published new official government circular: {ann_id} - {ann.title}")
+        try:
+            from app.models.notification_models import (
+                NotificationCategory,
+                NotificationSeverity,
+                SafetyNotification,
+            )
+            from app.services.notifications import notification_service
+
+            notification_service.add_notification(
+                SafetyNotification(
+                    id=str(uuid.uuid4()),
+                    user_id="global",
+                    title=req.title,
+                    message=req.summary,
+                    severity=NotificationSeverity.CRITICAL if req.is_urgent else NotificationSeverity.HIGH,
+                    category=NotificationCategory.GOVERNMENT,
+                    source=req.issuing_authority,
+                    timestamp=datetime.now(timezone.utc).isoformat(),
+                    is_read=False,
+                    action_link="/alerts",
+                    metadata={"alert_id": ann_id, "state_or_national": req.state_or_national},
+                )
+            )
+        except Exception:
+            pass
         return ann
 
     def get_documents(self) -> List[GovernmentDocument]:

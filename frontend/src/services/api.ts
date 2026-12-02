@@ -733,7 +733,32 @@ export async function synthesizeVoiceAudio(
    Safety Notifications & Alerts APIs
    ========================================================================== */
 
-export async function fetchNotifications(userId?: string, token?: string) {
+export interface InAppNotification {
+  id: string;
+  user_id?: string | null;
+  title: string;
+  message: string;
+  severity: string;
+  category: string;
+  source: string;
+  timestamp: string;
+  is_read: boolean;
+  language?: string | null;
+  translated_title?: string | null;
+  translated_message?: string | null;
+  action_link?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface InAppNotificationsResponse {
+  unread_count: number;
+  notifications: InAppNotification[];
+}
+
+export async function fetchNotifications(
+  userId?: string,
+  token?: string,
+): Promise<InAppNotificationsResponse> {
   const headers: Record<string, string> = {};
   if (token) headers['Authorization'] = 'Bearer ' + token;
   const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
@@ -830,7 +855,11 @@ export async function broadcastSOS(payload: {
     const error = await response.json().catch(() => null);
     throw new Error(error?.detail === 'SOS_SELECTED_LOCATION_CHANGED' ? 'SOS_SELECTED_LOCATION_CHANGED' : 'SOS_STORAGE_UNAVAILABLE');
   }
-  return await response.json();
+  const result = await response.json();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('matsya:notifications-refresh'));
+  }
+  return result;
 }
 
 export async function fetchActiveSOS() {
@@ -1126,7 +1155,11 @@ export async function updateSOSStatus(sosId: string, nextStatus: 'RECEIVED' | 'R
     body: JSON.stringify({ status: nextStatus }),
   });
   if (!response.ok) throw new Error(`Failed to update SOS status (${response.status})`);
-  return response.json();
+  const result = await response.json();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('matsya:notifications-refresh'));
+  }
+  return result;
 }
 
 export interface LunarTideEstimate {

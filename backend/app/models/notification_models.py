@@ -16,6 +16,7 @@ class NotificationSeverity(str, Enum):
 
 
 class NotificationCategory(str, Enum):
+    SOS = "SOS"
     WEATHER = "WEATHER"
     GEOFENCE = "GEOFENCE"
     ANOMALY = "ANOMALY"

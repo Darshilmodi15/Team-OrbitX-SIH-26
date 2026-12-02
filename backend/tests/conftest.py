@@ -35,6 +35,8 @@ def reset_services_and_db():
     auth_service._seed_default_accounts()
     
     emergency_service._active_sos_records.clear()
+    notification_service._notifications.clear()
+    notification_service._global_read_by_user.clear()
     rate_limiter.clear()
     from app.services.provider_health import _recent
     _recent.clear()

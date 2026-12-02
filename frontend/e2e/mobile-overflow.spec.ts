@@ -180,6 +180,9 @@ async function setupAuthenticatedMocks(page: Page, options: { tourCompleted?: bo
   await page.route("**/api/notifications/push/config", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ configured: false, vapid_public_key: null }) }),
   );
+  await page.route("**/api/notifications", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ unread_count: 0, notifications: [] }) }),
+  );
   await page.route("**/api/conversations", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) }),
   );
@@ -344,4 +347,117 @@ test("F3 end-to-end: first-visit guided tour opens, advances, skips with memory,
   await page.getByRole("button", { name: /Replay tour/i }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(popover).toBeVisible({ timeout: 5000 });
+});
+
+test("H5 end-to-end: notification bell shows unread SOS, alert, and system items and persists read state", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await setupAuthenticatedMocks(page);
+
+  const store = [
+    {
+      id: "e2e-sos-1",
+      user_id: MOCK_USER.id,
+      title: "SOS desk responding (SOS-E2E01)",
+      message: "Your SOS status changed to RESPONDING (MRCC Mumbai).",
+      severity: "HIGH",
+      category: "SOS",
+      source: "Matsya SOS Desk",
+      timestamp: "2026-12-02T11:00:00Z",
+      is_read: false,
+      action_link: "/services",
+    },
+    {
+      id: "e2e-alert-1",
+      user_id: MOCK_USER.id,
+      title: "High swell advisory",
+      message: "Wave heights above 2.6 m forecast off Maharashtra.",
+      severity: "CRITICAL",
+      category: "WEATHER",
+      source: "Matsya Safety Engine",
+      timestamp: "2026-12-02T10:00:00Z",
+      is_read: false,
+      action_link: "/alerts",
+    },
+    {
+      id: "e2e-sys-1",
+      user_id: "global",
+      title: "System notice: Coastal bulletins updated",
+      message: "New INCOIS bulletins are now active in all 11 languages.",
+      severity: "INFO",
+      category: "SYSTEM",
+      source: "Matsya System",
+      timestamp: "2026-12-02T09:00:00Z",
+      is_read: false,
+      action_link: null,
+    },
+  ];
+
+  await page.unroute("**/api/notifications");
+  await page.route("**/api/notifications/read-all**", (route) => {
+    let count = 0;
+    for (const row of store) {
+      if (!row.is_read) {
+        row.is_read = true;
+        count += 1;
+      }
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ status: "ok", marked_read_count: count }),
+    });
+  });
+  await page.route("**/api/notifications/*/read", (route) => {
+    const url = route.request().url();
+    const match = url.match(/\/api\/notifications\/([^/]+)\/read/);
+    const target = store.find((row) => row.id === match?.[1]);
+    if (target) target.is_read = true;
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(target ?? {}),
+    });
+  });
+  await page.route("**/api/notifications", (route) => {
+    const unread = store.filter((row) => !row.is_read).length;
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ unread_count: unread, notifications: store }),
+    });
+  });
+
+  await page.goto("/dashboard", { waitUntil: "networkidle" });
+  const badge = page.getByTestId("notification-bell-badge");
+  await expect(badge).toHaveText("3");
+
+  // Open bell panel at 360px and verify zero horizontal overflow
+  await page.getByTestId("notification-bell-trigger").click();
+  const panel = page.getByTestId("notification-bell-panel");
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText("SOS desk responding");
+  await expect(panel).toContainText("High swell advisory");
+  await expect(panel).toContainText("System notice: Coastal bulletins updated");
+  await assertNoHorizontalOverflow(page, "/dashboard (with notification bell open) @ 360px");
+
+  // Filter to SOS only
+  await panel.getByRole("tab", { name: /^SOS$/i }).click();
+  await expect(panel.getByTestId("notification-item")).toHaveCount(1);
+  await panel.getByRole("tab", { name: /^All$/i }).click();
+  await expect(panel.getByTestId("notification-item")).toHaveCount(3);
+
+  // Mark one read -> badge drops to 2
+  await panel.getByTestId("notification-mark-read").first().click();
+  await expect(badge).toHaveText("2");
+
+  // Reload page to confirm server-persisted read state
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(page.getByTestId("notification-bell-badge")).toHaveText("2");
+
+  // Mark all read -> badge disappears
+  await page.getByTestId("notification-bell-trigger").click();
+  await page.getByTestId("notification-mark-all-read").click();
+  await expect(page.getByTestId("notification-bell-badge")).toHaveCount(0);
 });
