@@ -128,17 +128,15 @@ def hash_password(password: str, salt: Optional[str] = None) -> Tuple[str, str]:
 
 def verify_password(password: str, hashed: str, salt: str) -> bool:
     """
-    Verifies candidate password against stored Bcrypt hash with legacy SHA-256 fallback.
+    Verifies candidate password against stored Bcrypt hash.
     """
+    del salt  # Bcrypt embeds its own salt in the hash string.
     try:
         pwd_bytes = password.encode("utf-8")
         hashed_bytes = hashed.encode("utf-8")
         if hashed.startswith("$2b$") or hashed.startswith("$2a$") or hashed.startswith("$2y$"):
             return bcrypt.checkpw(pwd_bytes, hashed_bytes)
-        
-        # Legacy fallback if existing SHA-256 hash was stored
-        legacy_hash = hashlib.sha256((password + salt).encode("utf-8")).hexdigest()
-        return hmac.compare_digest(legacy_hash, hashed)
+        return False
     except Exception:
         return False
 
