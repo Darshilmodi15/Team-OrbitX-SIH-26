@@ -1,0 +1,269 @@
+name: Vercel CI
+
+# CI-gated Vercel deployments for the Matsya frontend (repo root + root vercel.json).
+# Native Vercel Git auto-deploys are disabled in vercel.json so deployments only run
+# after lint, unit tests, and TypeScript/Vite build succeed.
+#
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   - VERCEL_TOKEN
+#   - VERCEL_ORG_ID
+#   - VERCEL_PROJECT_ID
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "frontend/**"
+      - "vercel.json"
+      - ".github/workflows/vercel-ci.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "frontend/**"
+      - "vercel.json"
+      - ".github/workflows/vercel-ci.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target Vercel environment"
+        required: true
+        default: "preview"
+        type: choice
+        options:
+          - preview
+          - production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vercel-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  verify:
+    name: Verify Frontend (Lint, Test, Build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Lint (oxlint strict zero-warning gate)
+        run: npm run lint
+
+      - name: Run unit tests (vitest)
+        run: npm test
+
+      - name: Type-check and build frontend
+        run: npm run build
+
+  deploy-preview:
+    name: Deploy Vercel Preview
+    needs: verify
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'preview')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    environment:
+      name: vercel-preview
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify required Vercel secrets
+        run: |
+          missing=()
+          [ -n "$VERCEL_TOKEN" ] || missing+=("VERCEL_TOKEN")
+          [ -n "$VERCEL_ORG_ID" ] || missing+=("VERCEL_ORG_ID")
+          [ -n "$VERCEL_PROJECT_ID" ] || missing+=("VERCEL_PROJECT_ID")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub Actions secrets for Vercel CI: ${missing[*]}. See docs/DEPLOY.md."
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull Vercel Preview environment
+        run: vercel pull --yes --environment=preview
+
+      - name: Build Vercel Preview artifacts
+        run: vercel build
+
+      - name: Deploy Preview artifacts to Vercel
+        id: deploy
+        run: |
+          DEPLOY_URL="$(vercel deploy --prebuilt | tail -n 1 | tr -d '[:space:]')"
+          if [[ ! "$DEPLOY_URL" =~ ^https:// ]]; then
+            echo "::error::Unexpected Vercel deploy output: $DEPLOY_URL"
+            exit 1
+          fi
+          echo "url=$DEPLOY_URL" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Vercel Preview Deployment"
+            echo ""
+            echo "- **Preview URL:** $DEPLOY_URL"
+            echo "- **Commit:** \`$GITHUB_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment Preview URL on pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+        with:
+          script: |
+            const marker = "<!-- matsya-vercel-preview -->";
+            const deployUrl = process.env.DEPLOY_URL;
+            const sha = context.payload.pull_request?.head?.sha || context.sha;
+            const shortSha = sha.slice(0, 7);
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = [
+              marker,
+              "### Vercel Preview Deployment",
+              "",
+              "| Field | Value |",
+              "| --- | --- |",
+              `| **Status** | Ready (CI verified) |`,
+              `| **Preview URL** | ${deployUrl} |`,
+              `| **Commit** | \`${shortSha}\` |`,
+              `| **Workflow Run** | [View logs](${runUrl}) |`,
+            ].join("\n");
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              per_page: 100,
+            });
+
+            const existing = comments.find(
+              (c) => c.user?.type === "Bot" && c.body?.includes(marker),
+            );
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+  deploy-production:
+    name: Deploy Vercel Production
+    needs: verify
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify required Vercel secrets
+        run: |
+          missing=()
+          [ -n "$VERCEL_TOKEN" ] || missing+=("VERCEL_TOKEN")
+          [ -n "$VERCEL_ORG_ID" ] || missing+=("VERCEL_ORG_ID")
+          [ -n "$VERCEL_PROJECT_ID" ] || missing+=("VERCEL_PROJECT_ID")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub Actions secrets for Vercel CI: ${missing[*]}. See docs/DEPLOY.md."
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull Vercel Production environment
+        run: vercel pull --yes --environment=production
+
+      - name: Build Vercel Production artifacts
+        run: vercel build --prod
+
+      - name: Deploy Production artifacts to Vercel
+        id: deploy
+        run: |
+          DEPLOY_URL="$(vercel deploy --prebuilt --prod | tail -n 1 | tr -d '[:space:]')"
+          if [[ ! "$DEPLOY_URL" =~ ^https:// ]]; then
+            echo "::error::Unexpected Vercel deploy output: $DEPLOY_URL"
+            exit 1
+          fi
+          echo "url=$DEPLOY_URL" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Vercel Production Deployment"
+            echo ""
+            echo "- **Deployment URL:** $DEPLOY_URL"
+            echo "- **Production Domain:** https://matsya.app"
+            echo "- **Commit:** \`$GITHUB_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"

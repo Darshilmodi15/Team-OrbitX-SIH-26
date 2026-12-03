@@ -6,6 +6,29 @@ Short, repeatable verification checklist to run after every production deploy or
 
 ---
 
+## 0. Vercel CI/CD (GitHub Actions)
+
+Frontend deployments to Vercel are gated by [`.github/workflows/vercel-ci.yml`](../.github/workflows/vercel-ci.yml) using the repository root [`vercel.json`](../vercel.json):
+
+- **CI Gate (`verify`):** Runs `npm ci`, `npm run lint` (`oxlint --deny-warnings`), `npm test` (Vitest), and `npm run build` (`tsc -b && vite build`) in `frontend/`.
+- **Preview Deploys (`deploy-preview`):** Runs on same-repo pull requests to `main` touching `frontend/**`, `vercel.json`, or the workflow file; builds via `vercel pull` / `vercel build`, deploys with `vercel deploy --prebuilt`, and posts/updates a sticky preview URL comment on the PR.
+- **Production Deploys (`deploy-production`):** Runs on pushes to `main` (or manual `workflow_dispatch` with `environment=production`) and promotes prebuilt artifacts with `vercel deploy --prebuilt --prod`.
+- **No duplicate builds:** `"git": { "deploymentEnabled": false }` in root `vercel.json` disables un-gated native Vercel Git auto-deploys so every deploy passes CI first.
+
+### One-Time GitHub Secrets Setup
+
+Add these three secrets under **GitHub → Settings → Secrets and variables → Actions** before merging frontend changes to `main`:
+
+| Secret | Where to find it |
+| --- | --- |
+| `VERCEL_TOKEN` | Vercel Dashboard → **Account Settings → Tokens → Create** (scope to the Matsya team/account) |
+| `VERCEL_ORG_ID` | Run `npx vercel link` locally at the repo root and read `orgId` from `.vercel/project.json` (gitignored), or find **Team ID** in Vercel Team Settings |
+| `VERCEL_PROJECT_ID` | Read `projectId` from `.vercel/project.json`, or find **Project ID** in Vercel Project Settings → General |
+
+> Confirm **Root Directory** in Vercel Project Settings → General is set to repository root (`.` / empty) so Vercel uses the root `vercel.json`.
+
+---
+
 ## 1. Change or Rotate a Secret (When Applicable)
 
 - Update the target environment variable(s) in the host dashboard:
