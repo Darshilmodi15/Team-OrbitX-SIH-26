@@ -43,7 +43,8 @@ describe("Matsya rebrand, loader, and localized personas", () => {
     expect(screen.getByText("Loading sea data")).toBeInTheDocument();
     expect(screen.queryByText(/ORCA Marine/i)).not.toBeInTheDocument();
     expect(container.querySelector(".matsya-wave-motion")).not.toBeNull();
-    expect(container.querySelector(".matsya-fish-motion")).not.toBeNull();
+    expect(container.querySelector(".matsya-swell-left")).not.toBeNull();
+    expect(container.querySelector(".matsya-swell-right")).not.toBeNull();
     expect(container.querySelector(".matsya-bar-motion")).not.toBeNull();
 
     // Verify dark mode renders identically without old branding

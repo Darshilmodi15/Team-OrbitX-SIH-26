@@ -78,7 +78,7 @@ class SarvamLanguageService:
     
     Provides language identification via Sarvam's /text-lid endpoint.
     Designed with a clean provider abstraction to support future Sarvam
-    capabilities (Translation, STT, TTS) without coupling ORCA core agents.
+    capabilities (Translation, STT, TTS) without coupling Matsya core agents.
     """
 
     def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None):
@@ -148,7 +148,7 @@ class SarvamLanguageService:
                         logger.warning("Sarvam LID response missing or invalid 'language_code'")
                         return None
 
-                    # Resolve 2-letter ISO short code for internal ORCA routing
+                    # Resolve 2-letter ISO short code for internal Matsya routing
                     short_code = SARVAM_TO_SHORT_CODE.get(
                         language_code,
                         language_code.split("-")[0].lower() if "-" in language_code else language_code.lower()

@@ -1,4 +1,4 @@
-"""Authentication and authorization package for ORCA."""
+"""Authentication and authorization package for Matsya (powered by ORCA)."""
 from app.services.auth.auth_service import (
     AuthService,
     auth_service,

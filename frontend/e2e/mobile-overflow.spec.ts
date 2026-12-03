@@ -68,8 +68,8 @@ const MOCK_SNAPSHOT = {
   hazards: [],
   risk: { level: "low", reasons: ["Wave height 1.2 m within safe band."] },
   provenance: {
-    provider: ["ORCA Illustrative Dataset [SIMULATION]"],
-    source: ["ORCA Illustrative Dataset [SIMULATION]"],
+    provider: ["Matsya Illustrative Dataset [SIMULATION]"],
+    source: ["Matsya Illustrative Dataset [SIMULATION]"],
     issued_at: "2026-11-29T00:00:00Z",
     forecast_valid_at: "2026-11-29T10:00:00Z",
     retrieved_at: "2026-11-29T10:00:00Z",

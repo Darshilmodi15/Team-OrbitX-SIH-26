@@ -803,7 +803,7 @@ class BhashiniService:
     def detect_language(self, text: str, session_id: Optional[str] = None) -> str:
         """
         Detects the Indian regional language code of the text (2-letter ISO 639-1 code).
-        Maintains backward compatibility with all ORCA components and tests.
+        Maintains backward compatibility with all Matsya components and tests.
         """
         return self.identify_language(text, session_id=session_id).short_code
 

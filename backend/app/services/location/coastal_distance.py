@@ -1,5 +1,5 @@
 """
-Coastal Distance Calculation and Coastline Geometry Engine for ORCA.
+Coastal Distance Calculation and Coastline Geometry Engine for Matsya (powered by ORCA).
 
 Calculates exact geodesic distance from user location to India's coastline,
 identifies nearest coastal port/landmark, and verifies supported coastal intelligence radius.

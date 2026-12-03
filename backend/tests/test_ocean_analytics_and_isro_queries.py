@@ -1,6 +1,6 @@
 """
 Tests for Ocean Analytics, Marine Ecological Reasoning, Zone Avoidance,
-and all 8 ISRO Problem Statement (SIH 26176) Query Scenarios.
+and all 8 Coastal Marine Decision-Support Query Scenarios.
 """
 import pytest
 from fastapi.testclient import TestClient
@@ -152,7 +152,7 @@ def test_planner_multi_agent_tasks():
 
 
 # =========================================================================
-# 3. All 8 ISRO SIH Problem Statement Query Scenarios via Chat API
+# 3. All 8 Coastal Marine Decision-Support Query Scenarios via Chat API
 # =========================================================================
 
 def test_scenario_1_marine_weather_advisory(client):

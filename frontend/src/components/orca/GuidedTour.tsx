@@ -46,9 +46,15 @@ function isVisibleTourTarget(el: HTMLElement): boolean {
 }
 
 function findVisibleTarget(stepId: TourStepId): HTMLElement | null {
-  const candidates = Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${stepId}"]`));
-  for (const el of candidates) {
-    if (isVisibleTourTarget(el)) return el;
+  const selectors =
+    stepId === "nav-appearance"
+      ? ['[data-tour="nav-appearance"]', '[data-tour="nav-theme"]']
+      : [`[data-tour="${stepId}"]`];
+  for (const selector of selectors) {
+    const candidates = Array.from(document.querySelectorAll<HTMLElement>(selector));
+    for (const el of candidates) {
+      if (isVisibleTourTarget(el)) return el;
+    }
   }
   return null;
 }

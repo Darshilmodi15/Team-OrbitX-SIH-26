@@ -1,5 +1,5 @@
 """
-Marine Boundaries Data Service for ORCA.
+Marine Boundaries Data Service for Matsya (powered by ORCA).
 
 Integrates with official Marine Regions / Flanders Marine Institute (VLIZ)
 Web Feature Service (WFS) to retrieve Exclusive Economic Zone (EEZ) GeoJSON data,
@@ -268,7 +268,7 @@ class MarineBoundariesService:
         try:
             req = urllib.request.Request(
                 url,
-                headers={"User-Agent": "ORCA-Marine-Intelligence/1.0 (Smart-India-Hackathon-OrbitX)"},
+                headers={"User-Agent": "Matsya-Marine-Intelligence/1.0 (https://matsya.app)"},
             )
             ctx = _get_ssl_context()
             with urllib.request.urlopen(req, context=ctx, timeout=12) as response:
@@ -345,7 +345,7 @@ class MarineBoundariesService:
         try:
             req = urllib.request.Request(
                 url,
-                headers={"User-Agent": "ORCA-Marine-Intelligence/1.0 (Smart-India-Hackathon-OrbitX)"},
+                headers={"User-Agent": "Matsya-Marine-Intelligence/1.0 (https://matsya.app)"},
             )
             ctx = _get_ssl_context()
             with urllib.request.urlopen(req, context=ctx, timeout=15) as response:

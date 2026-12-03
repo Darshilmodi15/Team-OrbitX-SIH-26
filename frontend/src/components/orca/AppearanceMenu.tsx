@@ -17,20 +17,23 @@ const textCopy = {
   pa: ["ਅੱਖਰਾਂ ਦਾ ਆਕਾਰ", "ਛੋਟੇ ਅੱਖਰ", "ਵੱਡੇ ਅੱਖਰ", "ਰੀਸੈੱਟ", "ਝਲਕ: ਸਮੁੰਦਰੀ ਜਾਣਕਾਰੀ ਆਰਾਮ ਨਾਲ ਪੜ੍ਹੋ।"],
 };
 
-export function TextSizeControls() {
+export function TextSizeControls({ compact = false }: { compact?: boolean }) {
   const { lang } = useI18n();
   const { textSize, setTextSize } = useTheme();
   const copy = textCopy[lang] ?? textCopy.en;
   const rawIndex = TEXT_SIZES.findIndex(size => size === textSize);
   const index = rawIndex >= 0 ? rawIndex : Math.max(0, TEXT_SIZES.indexOf(100));
   return <div className="text-foreground">
-    <div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{copy[0]}</span><output aria-live="polite" className="text-sm">{textSize}%</output></div>
-    <div role="group" aria-label={copy[0]} className="mt-2 flex items-center gap-2">
-      <button type="button" aria-label={copy[1]} disabled={index <= 0} onClick={() => setTextSize(TEXT_SIZES[Math.max(0, index - 1)]!)} className="min-h-11 flex-1 cursor-pointer rounded-lg border border-border bg-card text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40">A−</button>
-      <button type="button" onClick={() => setTextSize(100)} className="min-h-11 flex-1 cursor-pointer rounded-lg border border-border bg-card px-2 text-xs hover:bg-muted">{copy[3]}</button>
-      <button type="button" aria-label={copy[2]} disabled={index >= TEXT_SIZES.length - 1} onClick={() => setTextSize(TEXT_SIZES[Math.min(TEXT_SIZES.length - 1, index + 1)]!)} className="min-h-11 flex-1 cursor-pointer rounded-lg border border-border bg-card text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40">A+</button>
+    <div className="flex items-center justify-between gap-2">
+      <span className={compact ? "text-xs font-semibold text-muted-foreground" : "text-sm font-semibold"}>{copy[0]}</span>
+      <output aria-live="polite" className={compact ? "text-xs font-medium text-muted-foreground" : "text-sm"}>{textSize}%</output>
     </div>
-    <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{copy[4]}</p>
+    <div role="group" aria-label={copy[0]} className="mt-2 flex items-center gap-1.5">
+      <button type="button" aria-label={copy[1]} disabled={index <= 0} onClick={() => setTextSize(TEXT_SIZES[Math.max(0, index - 1)]!)} className={`${compact ? "min-h-9" : "min-h-11"} flex-1 cursor-pointer rounded-lg border border-border bg-card text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40`}>A−</button>
+      <button type="button" onClick={() => setTextSize(100)} className={`${compact ? "min-h-9" : "min-h-11"} flex-1 cursor-pointer rounded-lg border border-border bg-card px-2 text-xs hover:bg-muted`}>{copy[3]}</button>
+      <button type="button" aria-label={copy[2]} disabled={index >= TEXT_SIZES.length - 1} onClick={() => setTextSize(TEXT_SIZES[Math.min(TEXT_SIZES.length - 1, index + 1)]!)} className={`${compact ? "min-h-9" : "min-h-11"} flex-1 cursor-pointer rounded-lg border border-border bg-card text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40`}>A+</button>
+    </div>
+    {!compact && <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{copy[4]}</p>}
   </div>;
 }
 

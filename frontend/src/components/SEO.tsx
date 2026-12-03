@@ -13,7 +13,7 @@ export interface SEOProps {
 
 const DEFAULT_TITLE = `${APP_NAME} — Coastal Safety & Marine Decision Support`;
 const DEFAULT_DESCRIPTION = `${TAGLINE} — coastal safety alerts, sea conditions, Potential Fishing Zone discovery, IMBL geofencing, and multilingual voice assistance across India's coastline.`;
-const DEFAULT_IMAGE = "/og-image.png?v=5";
+const DEFAULT_IMAGE = "/og-image.png?v=6";
 const BASE_URL = getPublicBaseUrl();
 
 export function SEO({

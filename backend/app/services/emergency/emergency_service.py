@@ -1,5 +1,5 @@
 """
-Emergency Services, Regional MRCC Routing, and SOS Distress Broadcast Service for ORCA.
+Emergency Services, Regional MRCC Routing, and SOS Distress Broadcast Service for Matsya (powered by ORCA).
 """
 import logging
 import uuid

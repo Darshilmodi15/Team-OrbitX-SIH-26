@@ -4,7 +4,7 @@ from typing import Dict, Optional
 
 APP_NAME = "Matsya"
 ENGINE_NAME = "ORCA"
-ENGINE_FULL_NAME = "ORCA - Marine EcOsystem Reasoning with Collaborative Agents"
+ENGINE_FULL_NAME = "ORCA reasoning engine"
 TAGLINE = "Matsya, powered by ORCA"
 POWERED_BY = "powered by ORCA"
 

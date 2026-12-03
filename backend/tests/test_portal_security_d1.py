@@ -19,10 +19,8 @@ def test_no_legacy_hardcoded_demo_passwords_remain_in_code_or_docs():
         repo_root / "backend" / "seed" / "seed_database.py",
         repo_root / "backend" / "app" / "services" / "auth" / "auth_service.py",
         repo_root / "backend" / "app" / "services" / "auth" / "demo_accounts.py",
-        repo_root / "backend" / "test_all_swagger_endpoints.py",
         repo_root / "README.md",
-        repo_root / "FIELD_TESTING_GUIDE.md",
-        repo_root / "docs" / "PRODUCTION_READINESS.md",
+        repo_root / "docs" / "DEPLOY.md",
     ]
     for path in checked_files:
         text = path.read_text(encoding="utf-8")

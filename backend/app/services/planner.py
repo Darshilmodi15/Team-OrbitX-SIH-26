@@ -1,5 +1,5 @@
 """
-Planner and multi-agent task orchestrator service for ORCA.
+Planner and multi-agent task orchestrator service for Matsya (powered by ORCA).
 Translates detected user intent and operational context into a deterministic,
 auditable multi-agent ExecutionPlan.
 """
@@ -56,7 +56,7 @@ def is_emergency_contact_lookup(question: str) -> bool:
 
 class Planner:
     """
-    Deterministic task planner for ORCA multi-agent architecture.
+    Deterministic task planner for the ORCA multi-agent engine inside Matsya.
     Translates intent and context into an ordered list of specialized agent tasks.
     """
 

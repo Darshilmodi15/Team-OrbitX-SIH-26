@@ -171,7 +171,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=f"{APP_NAME} API",
-    description=f"{TAGLINE} ({ENGINE_FULL_NAME}). Coastal safety and marine decision-support API for Indian fishers.",
+    description=f"{TAGLINE}. Coastal safety and marine decision-support API for India's coastal communities.",
     version="1.4.1",
     lifespan=lifespan,
 )
@@ -653,7 +653,7 @@ def root_status():
 
 @app.get("/api/languages")
 def get_supported_languages():
-    """Returns the list of Indian regional languages supported by ORCA Bhashini Service."""
+    """Returns the list of Indian regional languages supported by Matsya multilingual language service."""
     return {
         "languages": [
             {"code": code, "name": name}

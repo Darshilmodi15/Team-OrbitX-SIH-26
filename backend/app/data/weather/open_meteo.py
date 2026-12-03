@@ -95,7 +95,7 @@ def _get_visibility_category(vis_km: Optional[float]) -> Optional[str]:
 from app.services.temporal import TemporalResolution, resolve_query_time, verify_forecast_timestamp
 
 
-# Open-Meteo Marine variables and ORCA field names; current velocity is km/h.
+# Open-Meteo Marine variables and Matsya field names; current velocity is km/h.
 MARINE_FIELDS = {
     "wave_height": "wave_height_m", "wave_direction": "wave_direction_deg", "wave_period": "wave_period_s",
     "wind_wave_height": "wind_wave_height_m", "wind_wave_direction": "wind_wave_direction_deg", "wind_wave_period": "wind_wave_period_s",

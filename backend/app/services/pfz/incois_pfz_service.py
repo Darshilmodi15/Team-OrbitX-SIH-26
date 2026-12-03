@@ -21,7 +21,7 @@ from app.services.pfz.geometry import validated_geometry
 
 logger = logging.getLogger(__name__)
 
-# Sector names follow INCOIS. Bounds below are approximate ORCA selection hints,
+# Sector names follow INCOIS. Bounds below are approximate Matsya selection hints,
 # not official sector polygons, jurisdiction boundaries or navigation limits.
 COASTAL_SECTORS: Dict[str, Dict[str, Any]] = {
     "gujarat": {

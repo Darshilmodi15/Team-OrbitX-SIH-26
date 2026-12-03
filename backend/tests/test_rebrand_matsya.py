@@ -55,7 +55,8 @@ def test_root_health_and_demo_login_matsya():
     assert body["engine"] == ENGINE_NAME
     assert "ORCA Marine AI" not in str(body)
     assert app.title == f"{APP_NAME} API"
-    assert ENGINE_FULL_NAME in app.description
+    assert "powered by ORCA" in app.description
+    assert "Marine EcOsystem" not in app.description
 
     import os
 

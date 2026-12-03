@@ -6,7 +6,7 @@ import AssistantPage from "@/pages/AssistantPage";
 
 vi.mock("@/components/orca/AppShell", () => ({ AppShell: ({ children }: any) => <>{children}</> }));
 vi.mock("@/components/SEO", () => ({ SEO: () => null }));
-vi.mock("@/components/orca/AppearanceMenu", () => ({ AppearanceMenu: () => null }));
+vi.mock("@/components/orca/AppearanceMenu", () => ({ AppearanceMenu: () => null, TextSizeControls: () => null }));
 
 const setLocation = vi.fn();
 const refetchSnapshot = vi.fn();

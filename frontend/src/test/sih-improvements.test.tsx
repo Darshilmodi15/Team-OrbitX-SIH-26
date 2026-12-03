@@ -25,7 +25,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("SIH 2026 Upgrades", () => {
+describe("Matsya Platform Upgrades", () => {
   it("renders officer SOS triage controls and invokes status callbacks", () => {
     const onStatusChange = vi.fn();
     render(

@@ -19,7 +19,7 @@ export type LocationInfo = {
   source: "gps" | "manual" | "search";
 };
 
-/** Maximum distance from the coastline that ORCA supports (km). */
+/** Maximum distance from the coastline that Matsya supports (km). */
 export const COASTAL_BUFFER_KM = 100;
 
 export const INDIA_BOUNDS = { south: 6.5, west: 68.0, north: 37.6, east: 97.5 };

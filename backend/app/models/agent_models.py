@@ -40,7 +40,7 @@ class WeatherEvidence(BaseModel):
     # Three distinct, truthful timestamps
     issued_at: Optional[str] = Field(default=None, description="Provider numerical model run issuance timestamp")
     forecast_valid_at: Optional[str] = Field(default=None, description="Timestamp for which the forecast is valid")
-    retrieved_at: Optional[str] = Field(default=None, description="Timestamp when ORCA retrieved data from provider")
+    retrieved_at: Optional[str] = Field(default=None, description="Timestamp when Matsya retrieved data from provider")
     target_period: Optional[str] = Field(default=None, description="Target operational timeframe requested by query")
 
     # Backward compatibility aliases

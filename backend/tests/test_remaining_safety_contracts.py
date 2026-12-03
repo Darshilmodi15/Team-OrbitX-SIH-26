@@ -16,7 +16,7 @@ def test_no_storm_observations_from_description_or_missing_evidence():
         weather.weather_code = 95
         alerts = detect_proactive_hazards(19, 72, weather)
     assert len(alerts) == 1
-    assert alerts[0].source == 'ORCA heuristic'
+    assert alerts[0].source == 'Matsya heuristic (powered by ORCA)'
     assert alerts[0].timestamp is None
     assert 'detected' not in alerts[0].message
 

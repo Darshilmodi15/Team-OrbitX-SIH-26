@@ -1,4 +1,4 @@
-"""ORCA heuristic assessment: missing evidence is never a safety clearance."""
+"""Matsya (powered by ORCA) heuristic assessment: missing evidence is never a safety clearance."""
 import math
 from typing import Any, Dict, Optional, Tuple, Union
 from app.models.agent_models import WeatherEvidence, RiskEvidence, RiskComponentItem, MarineRiskProfile
@@ -67,11 +67,11 @@ def assess_risk(
         if value is None or not usable:
             return RiskComponentItem(level="UNKNOWN", score=None, description="Current evidence unavailable")
         tier = "HIGH" if value > high else "MODERATE" if value > caution else "LOW"
-        return RiskComponentItem(level=tier, score=None, description=f"ORCA threshold assessment of {key}={value}; not a safety clearance")
+        return RiskComponentItem(level=tier, score=None, description=f"Matsya threshold assessment of {key}={value}; not a safety clearance")
 
     wave = component("wave_height_m", *thresholds["wave"])
     if usable and available.get("wave_period_s") is not None and available["wave_period_s"] < 5.5 and available.get("wave_height_m", -1) >= 1.2 and wave.level == "LOW":
-        wave = RiskComponentItem(level="MODERATE", score=None, description="ORCA heuristic: measured short-period waves")
+        wave = RiskComponentItem(level="MODERATE", score=None, description="Matsya heuristic (powered by ORCA): measured short-period waves")
     wind = component("wind_speed_kmh", *thresholds["wind"])
     swell = component("swell_wave_height_m", *thresholds["swell"])
     gust = component("wind_gust_kmh", *thresholds["gust"])
@@ -82,12 +82,12 @@ def assess_risk(
     else:
         vis_caution, vis_high = thresholds["visibility"]
         vis_tier = "HIGH" if vis_val < vis_high else "MODERATE" if vis_val < vis_caution else "LOW"
-        vis_risk = RiskComponentItem(level=vis_tier, score=None, description=f"ORCA threshold assessment of visibility_km={vis_val}; not a safety clearance")
+        vis_risk = RiskComponentItem(level=vis_tier, score=None, description=f"Matsya threshold assessment of visibility_km={vis_val}; not a safety clearance")
     code = available.get("weather_code")
     storm = RiskComponentItem(level="UNKNOWN", score=None, description="Storm evidence unavailable")
     if usable and code is not None:
         storm = RiskComponentItem(level="HIGH" if code >= 95 else "MODERATE" if code >= 50 else "LOW",
-            score=None, description=f"ORCA interpretation of provider weather code {code}")
+            score=None, description=f"Matsya interpretation of provider weather code {code}")
     tiers = [wave.level, wind.level, gust.level, storm.level, swell.level, vis_risk.level, curr_risk.level]
     # Wave + wind + period are the minimum for a low-risk assessment. Optional
     # missing dimensions remain explicit; any observed high risk still wins.
@@ -110,7 +110,7 @@ def assess_risk(
     warnings = [item.description for item in (wave, wind, gust, storm, swell, vis_risk, curr_risk) if item.level in {"HIGH", "MODERATE"}]
     if trend == "deteriorating":
         warnings.append("Measured forecast horizon is deteriorating")
-    reason = "ORCA heuristic assessment of available evidence only; this is not navigational clearance."
+    reason = "Matsya heuristic assessment (powered by ORCA) of available evidence only; this is not navigational clearance."
     if normalized_class and normalized_class != "standard":
         reason += f" Evaluated using {normalized_class} vessel operating thresholds."
     if missing:
@@ -119,7 +119,7 @@ def assess_risk(
         evidence_completeness=completeness, confidence=None, risk_score=None, factors=warnings,
         vessel_class=normalized_class,
         assessment_type="ORCA_SIMULATION" if simulation else "ORCA_HEURISTIC",
-        safety_label="INSUFFICIENT EVIDENCE" if level == "unknown" else "ORCA HEURISTIC: " + level.upper(),
+        safety_label="INSUFFICIENT EVIDENCE" if level == "unknown" else "MATSYA HEURISTIC: " + level.upper(),
         freshness_status="SIMULATED" if simulation else {"live":"FRESH", "fresh":"FRESH", "cached":"CACHED", "stale":"STALE"}.get(status, "UNAVAILABLE"),
         profile=MarineRiskProfile(overall={"unsafe": "HIGH", "caution": "MODERATE", "low": "LOW"}.get(level, "UNKNOWN"), status_label=level.upper(), wave_risk=wave,
             wind_risk=wind, gust_risk=gust, storm_risk=storm, forecast_trend=trend,

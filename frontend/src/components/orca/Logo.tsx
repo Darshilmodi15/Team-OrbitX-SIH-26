@@ -9,7 +9,9 @@ export function MatsyaLogo({
   className?: string;
   animated?: boolean;
 }) {
-  const clipId = useId();
+  const uid = useId();
+  const leftGradId = `${uid}-swell-left`;
+  const rightGradId = `${uid}-swell-right`;
   const lang = useOptionalLang();
   const appName = getLocalizedAppName(lang);
   return (
@@ -21,44 +23,64 @@ export function MatsyaLogo({
       fill="none"
     >
       <defs>
-        <clipPath id={clipId}>
-          <circle cx="60" cy="60" r="47" />
-        </clipPath>
+        <linearGradient
+          id={leftGradId}
+          x1="16"
+          y1="96"
+          x2="66"
+          y2="24"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop
+            offset="0%"
+            style={{ stopColor: "var(--matsya-mark-left-start, #0B5D56)" }}
+          />
+          <stop
+            offset="100%"
+            style={{ stopColor: "var(--matsya-mark-left-end, #2FB5A3)" }}
+          />
+        </linearGradient>
+        <linearGradient
+          id={rightGradId}
+          x1="56"
+          y1="76"
+          x2="104"
+          y2="24"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop
+            offset="0%"
+            style={{ stopColor: "var(--matsya-mark-right-start, #14968A)" }}
+          />
+          <stop
+            offset="100%"
+            style={{ stopColor: "var(--matsya-mark-right-end, #0EA5E9)" }}
+          />
+        </linearGradient>
       </defs>
-      <circle
-        cx="60"
-        cy="60"
-        r="52"
-        style={{ fill: "var(--matsya-mark-ring-fill, #BDEFE6)" }}
-        stroke="var(--matsya-teal, #2FB5A3)"
-        strokeWidth="4"
+      {/* Left rising ocean swell forming left peak + valley of M */}
+      <path
+        className={animated ? "matsya-swell-left" : undefined}
+        d="M16 92 C16 62, 26 26, 40 26 C49 26, 54 44, 60 58 L51 74 C46 62, 43 48, 39 48 C34 48, 31 70, 31 92 Z"
+        fill={`url(#${leftGradId})`}
       />
-      <g className={animated ? "matsya-fish-motion" : undefined}>
-        <path
-          d="M26 52C38 32 66 32 78 52C66 72 38 72 26 52Z"
-          fill="var(--matsya-teal, #2FB5A3)"
-        />
-        <path
-          d="M76 52L96 38Q91 52 96 66Z"
-          fill="var(--matsya-teal, #2FB5A3)"
-        />
-        <circle
-          cx="40"
-          cy="49"
-          r="3.4"
-          style={{ fill: "var(--matsya-mark-ink, #12232B)" }}
-        />
-      </g>
-      <g clipPath={`url(#${clipId})`}>
-        <path
-          className={animated ? "matsya-wave-motion" : undefined}
-          d="M-48 86q10-8 20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0"
-          fill="none"
-          style={{ stroke: "var(--matsya-mark-ink, #12232B)" }}
-          strokeWidth="4.5"
-          strokeLinecap="round"
-        />
-      </g>
+      {/* Right interlocking swell crest forming right peak + sweep of M */}
+      <path
+        className={animated ? "matsya-swell-right" : undefined}
+        d="M56 78 C65 56, 73 26, 86 26 C98 26, 104 60, 104 92 L89 92 C89 69, 86 48, 81 48 C76 48, 70 67, 63 86 C61 91, 56 91, 56 78 Z"
+        fill={`url(#${rightGradId})`}
+      />
+      {/* Calm sea horizon accent bar */}
+      <rect
+        className={animated ? "matsya-wave-motion" : undefined}
+        x="44"
+        y="96"
+        width="32"
+        height="5"
+        rx="2.5"
+        style={{ fill: "var(--matsya-mark-horizon, #2FB5A3)" }}
+        opacity="0.9"
+      />
     </svg>
   );
 }

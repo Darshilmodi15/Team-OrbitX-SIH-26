@@ -12,7 +12,6 @@ import { SUPPORT_EMAIL } from "@/lib/brand";
 import { useI18n } from "@/lib/orca/i18n";
 import { useSession } from "@/lib/orca/session";
 import type { VesselClass } from "@/lib/orca/types";
-import { AppearanceControls } from "@/components/orca/AppearanceMenu";
 import { formatCoords } from "@/lib/orca/geo";
 import { cn } from "@/lib/utils";
 import {
@@ -220,17 +219,12 @@ export default function SettingsPage() {
     <AppShell>
       <SEO
         title="Settings & Vessel Preferences | Matsya"
-        description="Configure theme, language preferences, vessel telemetry, and privacy controls."
+        description="Configure vessel profile, safety notifications, active devices, and privacy controls."
       />
       <h1 className="text-xl font-semibold text-foreground">{t("nav.settings")}</h1>
 
-      <section className="mt-4 max-w-xl rounded-xl border border-border bg-card p-4 shadow-xs">
-        <h2 className="mb-3 text-sm font-semibold text-foreground">{t("theme.title")}</h2>
-        <AppearanceControls />
-      </section>
-
       {/* Vessel Operating Profile */}
-      <section className="mt-4 max-w-xl rounded-md border border-border bg-card p-4 shadow-xs">
+      <section className="mt-4 max-w-2xl rounded-xl border border-border bg-card p-4 shadow-xs">
         <div className="flex items-center gap-2">
           <Ship className="size-4 text-secondary" aria-hidden />
           <h2 className="text-sm font-semibold text-foreground">Vessel Operating Profile</h2>
@@ -269,7 +263,7 @@ export default function SettingsPage() {
       </section>
 
       {/* Email & Notification Preferences */}
-      <section className="mt-4 max-w-xl rounded-md border border-border bg-card p-4 shadow-xs">
+      <section className="mt-4 max-w-2xl rounded-xl border border-border bg-card p-4 shadow-xs">
         <div className="flex items-center gap-2">
           <Bell className="size-4 text-secondary" aria-hidden />
           <h2 className="text-sm font-semibold text-foreground">{notifPrefsCopy.pageTitle}</h2>
@@ -284,7 +278,7 @@ export default function SettingsPage() {
       </section>
 
       {/* Web Push & PWA App Install */}
-      <section className="mt-4 max-w-xl rounded-md border border-border bg-card p-4 shadow-xs space-y-3">
+      <section className="mt-4 max-w-2xl rounded-xl border border-border bg-card p-4 shadow-xs space-y-3">
         <div className="flex items-center gap-2">
           <Bell className="size-4 text-secondary" aria-hidden />
           <h2 className="text-sm font-semibold text-foreground">Safety Push Alerts &amp; Offline App</h2>
@@ -321,7 +315,7 @@ export default function SettingsPage() {
       </section>
 
       {/* Location Section */}
-      {user?.role !== "admin" && <section className="mt-4 rounded-md border border-border bg-card p-4 shadow-xs">
+      {user?.role !== "admin" && <section className="mt-4 max-w-2xl rounded-xl border border-border bg-card p-4 shadow-xs">
         <h2 className="text-sm font-semibold text-foreground">{t(user?.role === "government" ? "ops.region" : "loc.current")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {user?.operationalRegion || (location ? (location.label ?? formatCoords(location.coords)) : t("loc.title"))}
@@ -336,7 +330,7 @@ export default function SettingsPage() {
 
       }
       {/* Privacy & Cookies Section */}
-      <section className="mt-4 rounded-md border border-border bg-card p-4 shadow-xs">
+      <section className="mt-4 max-w-2xl rounded-xl border border-border bg-card p-4 shadow-xs">
         <div className="flex items-center gap-2">
           <Compass className="size-4 text-secondary" aria-hidden />
           <h2 className="text-sm font-semibold text-foreground">{tour.settingsSectionTitle}</h2>
@@ -361,7 +355,7 @@ export default function SettingsPage() {
         </button>
       </section>
 
-      <section className="mt-4 rounded-md border border-border bg-card p-4 shadow-xs">
+      <section className="mt-4 max-w-2xl rounded-xl border border-border bg-card p-4 shadow-xs">
         <h2 className="text-sm font-semibold text-foreground">{t("footer.cookies")}</h2>
 
         <button
@@ -374,7 +368,7 @@ export default function SettingsPage() {
       </section>
 
       {/* Active Sessions Section */}
-      <section className="mt-4 rounded-md border border-border bg-card p-4 shadow-xs">
+      <section className="mt-4 max-w-2xl rounded-xl border border-border bg-card p-4 shadow-xs">
         <h2 className="text-sm font-semibold text-foreground">Active Sessions</h2>
         <p className="mt-1 text-xs text-muted-foreground">
           Devices currently signed into your account. You can revoke access to any session.
@@ -448,7 +442,7 @@ export default function SettingsPage() {
       </section>
 
       {/* User / Account Section */}
-      <section className="mt-4 rounded-md border border-border bg-card p-4 shadow-xs">
+      <section className="mt-4 max-w-2xl rounded-xl border border-border bg-card p-4 shadow-xs">
         <h2 className="text-sm font-semibold text-foreground">{user?.name || user?.contact || t("auth.title")}</h2>
         {user && (
           <dl className="mt-2.5 space-y-1.5 text-xs">

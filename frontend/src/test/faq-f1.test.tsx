@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import FaqPage from "@/pages/FaqPage";
 import LandingPage from "@/pages/LandingPage";
@@ -94,8 +94,9 @@ describe("F1: FAQ page, translations, and navigation links", () => {
         </ThemeProvider>
       </MemoryRouter>,
     );
+    fireEvent.click(screen.getByRole("button", { name: /^Account & menu$/i }));
     const faqLinks = screen.getAllByRole("link", { name: /^FAQ$/i });
-    expect(faqLinks.length).toBeGreaterThanOrEqual(2); // Header menu + Footer
+    expect(faqLinks.length).toBeGreaterThanOrEqual(2); // Account menu + Footer
     expect(faqLinks.every((link) => link.getAttribute("href") === "/faq")).toBe(true);
     unmountShell();
 

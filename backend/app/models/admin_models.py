@@ -1,5 +1,5 @@
 """
-Super Admin Diagnostics and Historical Marine Comparison Models for ORCA.
+Super Admin Diagnostics and Historical Marine Comparison Models for Matsya (powered by ORCA).
 """
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
