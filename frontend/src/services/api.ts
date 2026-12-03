@@ -12,10 +12,25 @@
 
 import { recordNetworkSample } from '@/lib/orca/connectivity';
 const PRODUCTION_API_BASE_URL = 'https://api.matsya.app';
+const PLACEHOLDER_BACKEND_HOSTS = new Set([
+  'your-matsya-backend.onrender.com',
+  'your-orca-backend.onrender.com',
+]);
+
+function isPlaceholderBackendUrl(rawUrl: string): boolean {
+  if (!rawUrl || rawUrl.startsWith('/')) return false;
+  try {
+    const candidate = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    const host = new URL(candidate).hostname.toLowerCase();
+    return PLACEHOLDER_BACKEND_HOSTS.has(host);
+  } catch {
+    return false;
+  }
+}
 
 function getApiBaseUrl(): string {
   const configuredUrl = (import.meta.env.VITE_API_BASE_URL || '').trim();
-  const isPlaceholder = configuredUrl.includes('your-matsya-backend.onrender.com') || configuredUrl.includes('your-orca-backend.onrender.com');
+  const isPlaceholder = isPlaceholderBackendUrl(configuredUrl);
   let url = configuredUrl;
 
   if (!url || isPlaceholder) {
