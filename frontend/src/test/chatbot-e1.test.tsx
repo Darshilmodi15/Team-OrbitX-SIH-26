@@ -6,7 +6,7 @@ import AssistantPage from "@/pages/AssistantPage";
 
 vi.mock("@/components/orca/AppShell", () => ({ AppShell: ({ children }: any) => <>{children}</> }));
 vi.mock("@/components/SEO", () => ({ SEO: () => null }));
-vi.mock("@/components/orca/AppearanceMenu", () => ({ AppearanceMenu: () => null }));
+vi.mock("@/components/orca/AppearanceMenu", () => ({ AppearanceMenu: () => null, TextSizeControls: () => null }));
 vi.mock("@/lib/orca/session", () => ({
   useSession: () => ({
     user: { id: "u-e1", name: "Fisher" },

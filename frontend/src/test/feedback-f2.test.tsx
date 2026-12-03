@@ -56,8 +56,12 @@ describe("F2: Feedback button and modal", () => {
       </MemoryRouter>,
     );
 
+    // Footer feedback button is directly visible; header feedback lives inside Account & menu popover
+    const accountTrigger = screen.getByRole("button", { name: /^Account & menu$/i });
+    await user.click(accountTrigger);
+
     const feedbackButtons = screen.getAllByRole("button", { name: /^Feedback$/i });
-    expect(feedbackButtons.length).toBeGreaterThanOrEqual(2); // Header + Footer
+    expect(feedbackButtons.length).toBeGreaterThanOrEqual(2); // Account menu + Footer
     await user.click(feedbackButtons[0]);
 
     expect(screen.getByRole("dialog", { name: /Send feedback/i })).toBeInTheDocument();
