@@ -55,10 +55,16 @@ describe("Marine model fields", () => {
 });
 
 
+const OPEN_METEO_HOSTS = new Set(["marine-api.open-meteo.com", "api.open-meteo.com"]);
+
 it("reaches the direct marine fallback when the backend is unreachable", async () => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-    if (!url.includes("open-meteo.com")) throw new Error("backend offline");
-    return { ok: true, json: async () => structuredClone(url.includes("marine-api") ? marine : weather) };
+    const { hostname } = new URL(url, "http://localhost");
+    if (!OPEN_METEO_HOSTS.has(hostname)) throw new Error("backend offline");
+    return {
+      ok: true,
+      json: async () => structuredClone(hostname === "marine-api.open-meteo.com" ? marine : weather),
+    };
   }));
   const result = await fetchMarineBundle({ lat:18.9, lon:72.6 });
   expect(result.connectivityMode).toBe("direct");

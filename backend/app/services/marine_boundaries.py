@@ -12,6 +12,7 @@ Official Source:
 """
 
 import json
+import os
 from collections import OrderedDict
 from threading import RLock
 from functools import wraps
@@ -235,8 +236,15 @@ class MarineBoundariesService:
         Fetches GeoJSON for a specified EEZ MRGID (defaults to 8480: India).
         Utilizes local cache when available, updating from live WFS.
         """
-        cache_key = f"eez_mrgid_{mrgid}"
-        cache_file = self.cache_dir / f"{cache_key}.geojson"
+        if isinstance(mrgid, bool) or not isinstance(mrgid, int) or mrgid < 1 or mrgid > 99_999_999:
+            raise ValueError("Invalid MRGID")
+        safe_mrgid = int(mrgid)
+        cache_key = f"eez_mrgid_{safe_mrgid}"
+        base_dir = os.path.realpath(str(self.cache_dir))
+        candidate_path = os.path.realpath(os.path.join(base_dir, f"eez_mrgid_{safe_mrgid}.geojson"))
+        if not candidate_path.startswith(base_dir + os.sep):
+            raise ValueError("Invalid cache path")
+        cache_file = Path(candidate_path)
 
         # 1. Check in-memory cache
         if not force_refresh and cache_key in self._memory_cache:
@@ -261,7 +269,7 @@ class MarineBoundariesService:
             "request": "GetFeature",
             "typeName": PRIMARY_LAYER,
             "outputFormat": "application/json",
-            "cql_filter": f"mrgid={mrgid}",
+            "cql_filter": f"mrgid={safe_mrgid}",
         }
         url = f"{WFS_ENDPOINT}?{urllib.parse.urlencode(params)}"
 

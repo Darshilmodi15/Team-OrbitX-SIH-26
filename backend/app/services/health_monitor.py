@@ -431,6 +431,30 @@ def _record_synthetic_outcome(
     }
 
 
+def _classify_synthetic_login_failure(exc: Exception) -> str:
+    """Map auth/login exceptions to static safe diagnostic codes without exposing raw exception text."""
+    exc_name = type(exc).__name__
+    if exc_name == "EmailVerificationRequiredError":
+        return "LOGIN_FAILED:EMAIL_VERIFICATION_REQUIRED"
+    if isinstance(exc, ValueError):
+        msg_lower = str(exc).lower()
+        if "invalid email" in msg_lower or "invalid phone" in msg_lower or "password" in msg_lower:
+            return "LOGIN_FAILED:Invalid email/phone or password."
+        if "not found" in msg_lower or "account" in msg_lower:
+            return "LOGIN_FAILED:ACCOUNT_NOT_FOUND"
+        if "locked" in msg_lower or "too many" in msg_lower:
+            return "LOGIN_FAILED:ACCOUNT_RATE_LIMITED"
+        return "LOGIN_FAILED:VALIDATION_ERROR"
+    status_code = getattr(exc, "status_code", None)
+    if status_code == 401:
+        return "LOGIN_FAILED:UNAUTHORIZED"
+    if status_code == 403:
+        return "LOGIN_FAILED:FORBIDDEN"
+    if status_code == 429:
+        return "LOGIN_FAILED:RATE_LIMITED"
+    return "LOGIN_FAILED:INTERNAL_ERROR"
+
+
 def run_synthetic_login_check_inprocess(
     *,
     email: Optional[str] = None,
@@ -460,7 +484,7 @@ def run_synthetic_login_check_inprocess(
             return _record_synthetic_outcome(
                 ok=False,
                 latency_ms=(time.perf_counter() - started) * 1000.0,
-                reason=f"DB_CHECK_FAILED:{db_health.get('error_class', 'ERROR')}",
+                reason="DB_CHECK_FAILED",
                 notify_on_failure=notify_on_failure,
             )
 
@@ -510,19 +534,12 @@ def run_synthetic_login_check_inprocess(
             notify_on_failure=notify_on_failure,
         )
     except Exception as exc:
-        detail = getattr(exc, "detail", None)
-        if detail:
-            raw_reason = str(detail)
-        elif type(exc).__name__ == "EmailVerificationRequiredError":
-            raw_reason = "EMAIL_VERIFICATION_REQUIRED"
-        elif isinstance(exc, ValueError) and str(exc).strip():
-            raw_reason = str(exc).strip()
-        else:
-            raw_reason = type(exc).__name__
-        if target_password and target_password in raw_reason:
-            raw_reason = type(exc).__name__
-        reason = f"LOGIN_FAILED:{raw_reason[:120]}"
-        logger.warning("synthetic_login_check_failed reason=%s", reason)
+        reason = _classify_synthetic_login_failure(exc)
+        logger.warning(
+            "synthetic_login_check_failed error_type=%s reason=%s",
+            type(exc).__name__,
+            reason,
+        )
         return _record_synthetic_outcome(
             ok=False,
             latency_ms=(time.perf_counter() - started) * 1000.0,

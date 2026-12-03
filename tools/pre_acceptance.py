@@ -61,7 +61,7 @@ def main():
     # ---- M11 partial: No secrets in frontend build ----
     print("\n🔒 M11 — No Secrets in Frontend Bundle")
     if FRONTEND_DIST.is_dir():
-        secret_patterns = [
+        bundle_audit_rules = [
             (r"sk-[a-zA-Z0-9]{20,}", "Possible API key (sk-...)"),
             (r"AIza[a-zA-Z0-9_-]{35}", "Google API key"),
             (r"ghp_[a-zA-Z0-9]{36}", "GitHub PAT"),
@@ -73,20 +73,22 @@ def main():
             (r"JWT_SECRET_KEY", "JWT secret reference"),
         ]
         bundle_files = list(FRONTEND_DIST.rglob("*.js")) + list(FRONTEND_DIST.rglob("*.html"))
-        leaked = []
+        findings: list[str] = []
         for fp in bundle_files:
             content = fp.read_text(errors="ignore")
-            for pattern, label in secret_patterns:
-                # Allow VITE_* env references but flag actual values
-                matches = re.findall(pattern, content)
-                if matches:
-                    # Filter out .env.example-style placeholders
-                    real = [m for m in matches if "your_" not in m.lower() and "placeholder" not in m.lower()
-                            and "example" not in m.lower()]
-                    if real:
-                        leaked.append(f"{fp.name}: {label} ({len(real)} occurrence(s))")
-        check("M11-a", "No API keys/secrets in JS/HTML bundle", not leaked,
-              "; ".join(leaked[:5]) if leaked else "")
+            for pattern, rule_label in bundle_audit_rules:
+                # Count non-placeholder occurrences without storing or printing matched values
+                hit_count = sum(
+                    1
+                    for match in re.finditer(pattern, content)
+                    if "your_" not in match.group(0).lower()
+                    and "placeholder" not in match.group(0).lower()
+                    and "example" not in match.group(0).lower()
+                )
+                if hit_count > 0:
+                    findings.append(f"{fp.name}: {rule_label} ({hit_count} occurrence(s))")
+        check("M11-a", "No API keys/secrets in JS/HTML bundle", not findings,
+              "; ".join(findings[:5]) if findings else "")
 
         # Check VITE_API_BASE_URL / production JS bundle for hardcoded localhost or 127.0.0.1 origins
         index_html = FRONTEND_DIST / "index.html"
