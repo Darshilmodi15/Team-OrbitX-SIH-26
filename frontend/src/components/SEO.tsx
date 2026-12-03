@@ -9,6 +9,7 @@ export interface SEOProps {
   image?: string;
   type?: string;
   canonical?: string;
+  noindex?: boolean;
 }
 
 const DEFAULT_TITLE = `${APP_NAME} — Coastal Safety & Marine Decision Support`;
@@ -23,6 +24,7 @@ export function SEO({
   image,
   type = "website",
   canonical,
+  noindex = false,
 }: SEOProps) {
   const location = useLocation();
 
@@ -36,7 +38,9 @@ export function SEO({
     const rawImage = image || DEFAULT_IMAGE;
     const finalImage =
       rawImage.startsWith("/") && BASE_URL ? `${BASE_URL}${rawImage}` : rawImage;
-    const finalCanonical = canonical || `${BASE_URL}${location.pathname}`;
+    const normalizedPath =
+      location.pathname === "/" ? "/" : location.pathname.replace(/\/+$/, "");
+    const finalCanonical = canonical || `${BASE_URL}${normalizedPath}`;
 
     // Update document title
     document.title = fullTitle;
@@ -54,6 +58,7 @@ export function SEO({
 
     // Standard Meta
     setMeta('meta[name="description"]', "name", "description", finalDesc);
+    setMeta('meta[name="robots"]', "name", "robots", noindex ? "noindex, follow" : "index, follow");
     if (keywords) {
       setMeta('meta[name="keywords"]', "name", "keywords", keywords);
     }
@@ -70,15 +75,20 @@ export function SEO({
     setMeta('meta[name="twitter:description"]', "name", "twitter:description", finalDesc);
     setMeta('meta[name="twitter:image"]', "name", "twitter:image", finalImage);
 
-    // Canonical link
-    let linkCanonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
-    if (!linkCanonical) {
-      linkCanonical = document.createElement("link");
-      linkCanonical.setAttribute("rel", "canonical");
-      document.head.appendChild(linkCanonical);
+    // Canonical link (omit on noindex/404 pages so crawlers don't see conflicting canonicals)
+    const existingCanonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (noindex) {
+      existingCanonical?.remove();
+    } else {
+      let linkCanonical = existingCanonical;
+      if (!linkCanonical) {
+        linkCanonical = document.createElement("link");
+        linkCanonical.setAttribute("rel", "canonical");
+        document.head.appendChild(linkCanonical);
+      }
+      linkCanonical.setAttribute("href", finalCanonical);
     }
-    linkCanonical.setAttribute("href", finalCanonical);
-  }, [title, description, keywords, image, type, canonical, location.pathname]);
+  }, [title, description, keywords, image, type, canonical, noindex, location.pathname]);
 
   return null;
 }

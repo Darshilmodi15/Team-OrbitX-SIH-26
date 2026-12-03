@@ -31,6 +31,7 @@ export default function ThankYouPage() {
       <SEO
         title={`Submission Status | ${APP_NAME}`}
         description="No verified submission or delivery receipt is available on this page."
+        noindex
       />
 
       {/* Top Header */}

@@ -28,6 +28,7 @@ export default function NotFoundPage() {
       <SEO
         title={`404 — Coordinates Not Found | ${APP_NAME}`}
         description="The requested marine waypoint or operational page is off-grid or does not exist. Return to safe navigational coordinates."
+        noindex
       />
 
       {/* Decorative Ocean/Radar Grid Background */}

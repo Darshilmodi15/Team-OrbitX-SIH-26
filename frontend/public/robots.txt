@@ -2,20 +2,17 @@
 
 User-agent: *
 Allow: /
-Allow: /dashboard
-Allow: /map
-Allow: /assistant
-Allow: /alerts
-Allow: /services
-Allow: /location
-Allow: /auth
+Allow: /faq
+Allow: /login
 Allow: /privacy
 Allow: /terms
-Allow: /thank-you
 
-# Disallow internal API endpoints & local cache
+# Disallow internal API, admin, and operational routes
 Disallow: /api/
 Disallow: /admin/
+Disallow: /officer/
+Disallow: /operations
+Disallow: /settings/
 Disallow: /scratch/
 
 # Sitemaps
