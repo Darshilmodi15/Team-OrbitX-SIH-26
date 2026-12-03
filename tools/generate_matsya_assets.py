@@ -127,16 +127,19 @@ cg.CGContextDrawRadialGradient.argtypes = [
     c_void_p, c_void_p, CGPoint, CGFloat, CGPoint, CGFloat, c_uint32,
 ]
 
-# Brand tokens
+# Brand tokens (Folded Swell M palette)
 TEAL = (0x2F / 255.0, 0xB5 / 255.0, 0xA3 / 255.0, 1.0)
-SOFT_TEAL = (0xBD / 255.0, 0xEF / 255.0, 0xE6 / 255.0, 1.0)
+DEEP_TEAL = (0x0F / 255.0, 0x76 / 255.0, 0x6E / 255.0, 1.0)
+DARK_TEAL_LIGHT = (0x0B / 255.0, 0x5D / 255.0, 0x56 / 255.0, 1.0)
+AQUA = (0x5E / 255.0, 0xEA / 255.0, 0xD4 / 255.0, 1.0)
+SKY = (0x38 / 255.0, 0xBD / 255.0, 0xF8 / 255.0, 1.0)
+MID_TEAL = (0x14 / 255.0, 0x96 / 255.0, 0x8A / 255.0, 1.0)
 BLUE = (0x4A / 255.0, 0xB3 / 255.0, 0xF4 / 255.0, 1.0)
-INK = (0x12 / 255.0, 0x23 / 255.0, 0x2B / 255.0, 1.0)
-BG_LIGHT = (0xF2 / 255.0, 0xFA / 255.0, 0xF8 / 255.0, 1.0)
 BG_DARK = (0x0A / 255.0, 0x18 / 255.0, 0x1E / 255.0, 1.0)
+TILE_TOP = (0x0E / 255.0, 0x2E / 255.0, 0x3B / 255.0, 1.0)
+TILE_BOTTOM = (0x07 / 255.0, 0x16 / 255.0, 0x1E / 255.0, 1.0)
 TILE_DARK = (0x10 / 255.0, 0x25 / 255.0, 0x2D / 255.0, 1.0)
 INK_DARK = (0xDD / 255.0, 0xF7 / 255.0, 0xF2 / 255.0, 1.0)
-RING_FILL_DARK = (0x1C / 255.0, 0x4A / 255.0, 0x50 / 255.0, 1.0)
 
 
 def rect(x: float, y: float, w: float, h: float) -> CGRect:
@@ -153,63 +156,115 @@ def add_rounded_rect(ctx, x: float, y: float, w: float, h: float, r: float) -> N
     cg.CGContextClosePath(ctx)
 
 
-def draw_matsya_mark(ctx, x: float, y: float, size: float, dark: bool = False) -> None:
-    """Draw the exact matsya-mark.svg geometry inside (x, y, size, size) in CG coordinates."""
+def draw_dark_ocean_tile(ctx, cs, x: float, y: float, size: float, radius: float = 0.0, border: bool = False) -> None:
+    """Draw Matsya's dark ocean gradient tile (full-bleed or rounded squircle)."""
+    cg.CGContextSaveGState(ctx)
+    if radius > 0:
+        add_rounded_rect(ctx, x, y, size, size, radius)
+        cg.CGContextClip(ctx)
+    else:
+        cg.CGContextBeginPath(ctx)
+        cg.CGContextMoveToPoint(ctx, x, y)
+        cg.CGContextAddLineToPoint(ctx, x + size, y)
+        cg.CGContextAddLineToPoint(ctx, x + size, y + size)
+        cg.CGContextAddLineToPoint(ctx, x, y + size)
+        cg.CGContextClosePath(ctx)
+        cg.CGContextClip(ctx)
+
+    bg_grad = cg.CGGradientCreateWithColorComponents(
+        cs,
+        (CGFloat * 8)(*TILE_TOP, *TILE_BOTTOM),
+        (CGFloat * 2)(0.0, 1.0),
+        2,
+    )
+    cg.CGContextDrawLinearGradient(
+        ctx, bg_grad, CGPoint(x, y + size), CGPoint(x + size, y), 3,
+    )
+    cg.CGGradientRelease(bg_grad)
+
+    # Subtle ambient aqua glow near upper-left crest
+    glow = cg.CGGradientCreateWithColorComponents(
+        cs,
+        (CGFloat * 8)(TEAL[0], TEAL[1], TEAL[2], 0.24, TEAL[0], TEAL[1], TEAL[2], 0.0),
+        (CGFloat * 2)(0.0, 1.0),
+        2,
+    )
+    cg.CGContextDrawRadialGradient(
+        ctx,
+        glow,
+        CGPoint(x + size * 0.28, y + size * 0.76),
+        0.0,
+        CGPoint(x + size * 0.28, y + size * 0.76),
+        size * 0.65,
+        0,
+    )
+    cg.CGGradientRelease(glow)
+    cg.CGContextRestoreGState(ctx)
+
+    if border and radius > 0:
+        inset = max(1.0, size * 0.008)
+        add_rounded_rect(ctx, x + inset, y + inset, size - inset * 2, size - inset * 2, max(0.0, radius - inset))
+        cg.CGContextSetRGBStrokeColor(ctx, AQUA[0], AQUA[1], AQUA[2], 0.24)
+        cg.CGContextSetLineWidth(ctx, max(1.5, size * 0.012))
+        cg.CGContextStrokePath(ctx)
+
+
+def draw_matsya_mark(ctx, cs, x: float, y: float, size: float, dark: bool = True) -> None:
+    """Draw the Folded Swell M vector mark inside (x, y, size, size) in CG coordinates."""
     cg.CGContextSaveGState(ctx)
     # Map SVG 120x120 top-left coordinates (y down) into CG coordinates (y up)
     cg.CGContextTranslateCTM(ctx, x, y + size)
     cg.CGContextScaleCTM(ctx, size / 120.0, -size / 120.0)
 
-    ring_fill = RING_FILL_DARK if dark else SOFT_TEAL
-    ink = INK_DARK if dark else INK
+    c_left_start = DEEP_TEAL if dark else DARK_TEAL_LIGHT
+    c_left_end = AQUA if dark else TEAL
+    c_right_start = TEAL if dark else MID_TEAL
+    c_right_end = SKY if dark else (0x0E / 255.0, 0xA5 / 255.0, 0xE9 / 255.0, 1.0)
+    c_horizon = AQUA if dark else TEAL
 
-    # Outer circle: cx=60, cy=60, r=52
-    cg.CGContextSetRGBFillColor(ctx, *ring_fill)
-    cg.CGContextFillEllipseInRect(ctx, rect(8, 8, 104, 104))
-    cg.CGContextSetRGBStrokeColor(ctx, *TEAL)
-    cg.CGContextSetLineWidth(ctx, 4.0)
-    cg.CGContextStrokeEllipseInRect(ctx, rect(8, 8, 104, 104))
-
-    # Fish body: M26 52 C38 32 66 32 78 52 C66 72 38 72 26 52 Z
-    cg.CGContextSetRGBFillColor(ctx, *TEAL)
-    cg.CGContextBeginPath(ctx)
-    cg.CGContextMoveToPoint(ctx, 26, 52)
-    cg.CGContextAddCurveToPoint(ctx, 38, 32, 66, 32, 78, 52)
-    cg.CGContextAddCurveToPoint(ctx, 66, 72, 38, 72, 26, 52)
-    cg.CGContextClosePath(ctx)
-    cg.CGContextFillPath(ctx)
-
-    # Fish tail: M76 52 L96 38 Q91 52 96 66 Z
-    cg.CGContextBeginPath(ctx)
-    cg.CGContextMoveToPoint(ctx, 76, 52)
-    cg.CGContextAddLineToPoint(ctx, 96, 38)
-    cg.CGContextAddQuadCurveToPoint(ctx, 91, 52, 96, 66)
-    cg.CGContextClosePath(ctx)
-    cg.CGContextFillPath(ctx)
-
-    # Eye: cx=40, cy=49, r=3.4
-    cg.CGContextSetRGBFillColor(ctx, *ink)
-    cg.CGContextFillEllipseInRect(ctx, rect(40 - 3.4, 49 - 3.4, 6.8, 6.8))
-
-    # Clipped wave: clip circle cx=60, cy=60, r=47
+    # Left rising swell ribbon forming left peak + valley of M:
+    # M16 92 C16 62, 26 26, 40 26 C49 26, 54 44, 60 58 L51 74 C46 62, 43 48, 39 48 C34 48, 31 70, 31 92 Z
     cg.CGContextSaveGState(ctx)
     cg.CGContextBeginPath(ctx)
-    cg.CGContextAddEllipseInRect(ctx, rect(13, 13, 94, 94))
+    cg.CGContextMoveToPoint(ctx, 16, 92)
+    cg.CGContextAddCurveToPoint(ctx, 16, 62, 26, 26, 40, 26)
+    cg.CGContextAddCurveToPoint(ctx, 49, 26, 54, 44, 60, 58)
+    cg.CGContextAddLineToPoint(ctx, 51, 74)
+    cg.CGContextAddCurveToPoint(ctx, 46, 62, 43, 48, 39, 48)
+    cg.CGContextAddCurveToPoint(ctx, 34, 48, 31, 70, 31, 92)
+    cg.CGContextClosePath(ctx)
     cg.CGContextClip(ctx)
-
-    cg.CGContextBeginPath(ctx)
-    wx = -8.0
-    cg.CGContextMoveToPoint(ctx, wx, 86.0)
-    for i in range(10):
-        cy = 78.0 if i % 2 == 0 else 94.0
-        cg.CGContextAddQuadCurveToPoint(ctx, wx + 10.0, cy, wx + 20.0, 86.0)
-        wx += 20.0
-    cg.CGContextSetRGBStrokeColor(ctx, *ink)
-    cg.CGContextSetLineWidth(ctx, 4.5)
-    cg.CGContextSetLineCap(ctx, 1)  # kCGLineCapRound
-    cg.CGContextSetLineJoin(ctx, 1)  # kCGLineJoinRound
-    cg.CGContextStrokePath(ctx)
+    left_grad = cg.CGGradientCreateWithColorComponents(
+        cs, (CGFloat * 8)(*c_left_start, *c_left_end), (CGFloat * 2)(0.0, 1.0), 2,
+    )
+    cg.CGContextDrawLinearGradient(ctx, left_grad, CGPoint(16, 96), CGPoint(66, 24), 3)
+    cg.CGGradientRelease(left_grad)
     cg.CGContextRestoreGState(ctx)
+
+    # Right interlocking swell crest forming right peak + sweep of M:
+    # M56 78 C65 56, 73 26, 86 26 C98 26, 104 60, 104 92 L89 92 C89 69, 86 48, 81 48 C76 48, 70 67, 63 86 C61 91, 56 91, 56 78 Z
+    cg.CGContextSaveGState(ctx)
+    cg.CGContextBeginPath(ctx)
+    cg.CGContextMoveToPoint(ctx, 56, 78)
+    cg.CGContextAddCurveToPoint(ctx, 65, 56, 73, 26, 86, 26)
+    cg.CGContextAddCurveToPoint(ctx, 98, 26, 104, 60, 104, 92)
+    cg.CGContextAddLineToPoint(ctx, 89, 92)
+    cg.CGContextAddCurveToPoint(ctx, 89, 69, 86, 48, 81, 48)
+    cg.CGContextAddCurveToPoint(ctx, 76, 48, 70, 67, 63, 86)
+    cg.CGContextAddCurveToPoint(ctx, 61, 91, 56, 91, 56, 78)
+    cg.CGContextClosePath(ctx)
+    cg.CGContextClip(ctx)
+    right_grad = cg.CGGradientCreateWithColorComponents(
+        cs, (CGFloat * 8)(*c_right_start, *c_right_end), (CGFloat * 2)(0.0, 1.0), 2,
+    )
+    cg.CGContextDrawLinearGradient(ctx, right_grad, CGPoint(56, 76), CGPoint(104, 24), 3)
+    cg.CGGradientRelease(right_grad)
+    cg.CGContextRestoreGState(ctx)
+
+    # Calm sea horizon accent bar: x=44, y=96, w=32, h=5, rx=2.5
+    add_rounded_rect(ctx, 44, 96, 32, 5, 2.5)
+    cg.CGContextSetRGBFillColor(ctx, c_horizon[0], c_horizon[1], c_horizon[2], 0.90)
+    cg.CGContextFillPath(ctx)
 
     cg.CGContextRestoreGState(ctx)
 
@@ -301,42 +356,59 @@ def main() -> None:
     public_dir = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "frontend/public")
     public_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Transparent favicons & PWA icons
+    # 1. Transparent free-floating favicons (zoomed slightly for crisp 16px/32px tab presence)
+    def draw_favicon(ctx, cs, s: int) -> None:
+        scaled = s * 1.16
+        offset = (s - scaled) / 2.0
+        draw_matsya_mark(ctx, cs, offset, offset, scaled, dark=False)
+
     for size, name in [
         (16, "favicon-16x16.png"),
         (32, "favicon-32x32.png"),
-        (192, "android-chrome-192x192.png"),
-        (512, "android-chrome-512x512.png"),
     ]:
-        data = render_png(size, size, lambda ctx, cs, s=size: draw_matsya_mark(ctx, 0, 0, s, dark=False))
+        data = render_png(size, size, lambda ctx, cs, s=size: draw_favicon(ctx, cs, s))
         (public_dir / name).write_bytes(data)
 
     # 2. Multi-size favicon.ico (16, 32, 48)
     ico_frames = [
-        (size, render_png(size, size, lambda ctx, cs, s=size: draw_matsya_mark(ctx, 0, 0, s, dark=False)))
+        (size, render_png(size, size, lambda ctx, cs, s=size: draw_favicon(ctx, cs, s)))
         for size in (16, 32, 48)
     ]
     write_ico(ico_frames, public_dir / "favicon.ico")
 
-    # 3. Apple touch icon (180x180, light brand background)
+    # 3. PWA app icons (192x192 & 512x512 inside dark ocean rounded tile)
+    def draw_pwa_tile(ctx, cs, s: int) -> None:
+        draw_dark_ocean_tile(ctx, cs, 0, 0, s, radius=s * 0.22, border=True)
+        mark = s * 0.78
+        inset = (s - mark) / 2.0
+        draw_matsya_mark(ctx, cs, inset, inset, mark, dark=True)
+
+    for size, name in [
+        (192, "android-chrome-192x192.png"),
+        (512, "android-chrome-512x512.png"),
+    ]:
+        data = render_png(size, size, lambda ctx, cs, s=size: draw_pwa_tile(ctx, cs, s))
+        (public_dir / name).write_bytes(data)
+
+    # 4. Apple touch icon (180x180 full-bleed dark ocean tile; iOS applies its own mask)
     def draw_apple(ctx, cs):
-        cg.CGContextSetRGBFillColor(ctx, *BG_LIGHT)
-        cg.CGContextFillRect(ctx, rect(0, 0, 180, 180))
-        draw_matsya_mark(ctx, 16, 16, 148, dark=False)
+        draw_dark_ocean_tile(ctx, cs, 0, 0, 180, radius=0.0, border=False)
+        mark = 138.0
+        inset = (180.0 - mark) / 2.0
+        draw_matsya_mark(ctx, cs, inset, inset, mark, dark=True)
 
     (public_dir / "apple-touch-icon.png").write_bytes(render_png(180, 180, draw_apple))
 
-    # 4. Maskable 512x512 icon with safe-zone padding (~66% mark centered on #F2FAF8)
+    # 5. Maskable 512x512 icon with safe-zone padding (~64% mark centered on dark ocean tile)
     def draw_maskable(ctx, cs):
-        cg.CGContextSetRGBFillColor(ctx, *BG_LIGHT)
-        cg.CGContextFillRect(ctx, rect(0, 0, 512, 512))
-        mark = 336.0
+        draw_dark_ocean_tile(ctx, cs, 0, 0, 512, radius=0.0, border=False)
+        mark = 328.0
         inset = (512.0 - mark) / 2.0
-        draw_matsya_mark(ctx, inset, inset, mark, dark=False)
+        draw_matsya_mark(ctx, cs, inset, inset, mark, dark=True)
 
     (public_dir / "icon-maskable-512x512.png").write_bytes(render_png(512, 512, draw_maskable))
 
-    # 5. Open Graph image (1200x630)
+    # 6. Open Graph image (1200x630)
     def draw_og(ctx, cs):
         cg.CGContextSetRGBFillColor(ctx, *BG_DARK)
         cg.CGContextFillRect(ctx, rect(0, 0, 1200, 630))
@@ -365,15 +437,9 @@ def main() -> None:
         cg.CGContextSetLineWidth(ctx, 2.0)
         cg.CGContextStrokePath(ctx)
 
-        # Rounded-square logo tile on left
-        add_rounded_rect(ctx, 120, 185, 260, 260, 52)
-        cg.CGContextSetRGBFillColor(ctx, *TILE_DARK)
-        cg.CGContextFillPath(ctx)
-        add_rounded_rect(ctx, 120, 185, 260, 260, 52)
-        cg.CGContextSetRGBStrokeColor(ctx, TEAL[0], TEAL[1], TEAL[2], 0.45)
-        cg.CGContextSetLineWidth(ctx, 2.5)
-        cg.CGContextStrokePath(ctx)
-        draw_matsya_mark(ctx, 152, 217, 196, dark=True)
+        # Rounded-square dark ocean logo tile on left
+        draw_dark_ocean_tile(ctx, cs, 120, 185, 260, radius=56, border=True)
+        draw_matsya_mark(ctx, cs, 148, 213, 204, dark=True)
 
         # Brand wordmark & subtitle
         draw_text(ctx, cs, "Matsya", 435, 362, "HelveticaNeue-Bold", 88.0, TEAL)

@@ -16,6 +16,11 @@
   padding: 24px 5vw 55px;
   display: flex;
   flex-direction: column;
+  --matsya-mark-left-start: #0F766E;
+  --matsya-mark-left-end: #5EEAD4;
+  --matsya-mark-right-start: #2FB5A3;
+  --matsya-mark-right-end: #38BDF8;
+  --matsya-mark-horizon: #5EEAD4;
 }
 .public-hero-photo {
   position: absolute;
