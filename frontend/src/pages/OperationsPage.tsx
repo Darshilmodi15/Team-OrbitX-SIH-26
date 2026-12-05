@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { Activity, ExternalLink } from "lucide-react";
 import { IncidentCard } from "@/components/orca/IncidentCard";
 import { SEO } from "@/components/SEO";
 import { AppShell } from "@/components/orca/AppShell";
-import { getLocalizedAppName, POWERED_BY } from "@/lib/brand";
+import { getLocalizedAppName, POWERED_BY, STATUS_PAGE_URL } from "@/lib/brand";
 import { useSession } from "@/lib/orca/session";
 import { useI18n, type TKey } from "@/lib/orca/i18n";
 import {
@@ -320,22 +321,37 @@ export default function OperationsPage() {
             </p>
             <h1 className="text-3xl font-bold">{t(admin ? "ops.system" : "ops.overview")}</h1>
           </div>
-          <button
-            className="rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
-            onClick={() => {
-              setErrors([]);
-              setActionError(null);
-              setActionNotice(null);
-              setAccessDenied(false);
-              setOverview(null);
-              setHealth(null);
-              setUsers(null);
-              setSos(null);
-              setRevision((value) => value + 1);
-            }}
-          >
-            {t("cta.retry")}
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            {admin && (
+              <a
+                href={STATUS_PAGE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="admin-status-page-link"
+                className="inline-flex items-center gap-1.5 rounded-md border border-teal-500/40 bg-teal-500/10 px-3.5 py-2 text-sm font-medium text-teal-700 transition-colors hover:bg-teal-500/20 dark:text-teal-300"
+              >
+                <Activity className="size-4" aria-hidden />
+                <span>Live Status Page</span>
+                <ExternalLink className="size-3.5 opacity-80" aria-hidden />
+              </a>
+            )}
+            <button
+              className="rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+              onClick={() => {
+                setErrors([]);
+                setActionError(null);
+                setActionNotice(null);
+                setAccessDenied(false);
+                setOverview(null);
+                setHealth(null);
+                setUsers(null);
+                setSos(null);
+                setRevision((value) => value + 1);
+              }}
+            >
+              {t("cta.retry")}
+            </button>
+          </div>
         </div>
 
         {!admin && (
@@ -591,7 +607,18 @@ export default function OperationsPage() {
 
         {admin && health?.services && (
           <section className="rounded-xl border border-border bg-card">
-            <h2 className="p-4 text-lg font-semibold">{t("ops.health")}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4">
+              <h2 className="text-lg font-semibold">{t("ops.health")}</h2>
+              <a
+                href={STATUS_PAGE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:underline dark:text-teal-300"
+              >
+                <span>status.matsya.app</span>
+                <ExternalLink className="size-3.5" aria-hidden />
+              </a>
+            </div>
             <div className="divide-y divide-border">
               {health.services.map((s: Service) => (
                 <article key={s.service_name} className="space-y-3 p-4">

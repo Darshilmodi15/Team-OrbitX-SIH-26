@@ -94,5 +94,10 @@ describe("I3: Admin Portal failed-login metrics and recent failures table", () =
     expect(within(section).getByText("INVALID_CREDENTIALS")).toBeInTheDocument();
     expect(within(section).getByText("PORTAL_ROLE_FORBIDDEN")).toBeInTheDocument();
     expect(within(section).getByText("r***h@matsya.app")).toBeInTheDocument();
+
+    const statusLink = screen.getByTestId("admin-status-page-link");
+    expect(statusLink).toHaveAttribute("href", "https://status.matsya.app");
+    expect(statusLink).toHaveAttribute("target", "_blank");
+    expect(statusLink).toHaveAttribute("rel", "noopener noreferrer");
   });
 });
